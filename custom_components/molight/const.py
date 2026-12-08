@@ -4,6 +4,8 @@ DOMAIN = "molight"
 
 # Config entry version; 2 renamed the settings keys after their field labels.
 CONFIG_ENTRY_VERSION = 2
+# Minor version; 2 made the turn-on selection entity a list under a plural key.
+CONFIG_ENTRY_MINOR_VERSION = 2
 
 # Union of every platform below; the fallback for an unrecognized entity type.
 PLATFORMS = ["binary_sensor", "event", "light", "sensor", "switch"]
@@ -214,16 +216,17 @@ ATTR_STANDBY_SUPPRESSED = "standby_suppressed"
 # State attribute: a schedule boundary ended the last manual off. Restored
 # so a restart does not bring that off back.
 ATTR_MANUAL_OFF_CLEARED = "manual_off_cleared"
-# Optional select entity and option applied immediately before MoLight turns an
+# Optional select entities and option applied immediately before MoLight turns an
 # off virtual light on. This is intentionally generic rather than WLED-specific:
 # WLED presets are exposed as select entities, and the same mechanism works for
 # any integration with a select-backed scene/preset. Both keys must be present;
 # absent = no turn-on selection. Physical member-light turn-ons are not affected.
-CONF_TURN_ON_SELECTION_ENTITY = "turn_on_selection_entity"
+# The option goes to the first listed entity that offers it.
+CONF_TURN_ON_SELECTION_ENTITIES = "turn_on_selection_entities"
 CONF_TURN_ON_SELECTION_OPTION = "turn_on_selection_option"
 # Optional select/input_select whose current state supplies the option at
-# turn-on time. When it is missing, unavailable, unknown, or not accepted by
-# the turn-on selection entity, turn_on_selection_option is used as the
+# turn-on time. When it is missing, unavailable, unknown, or not offered by
+# any turn-on selection entity, turn_on_selection_option is used as the
 # fixed/fallback option.
 CONF_TURN_ON_SELECTION_SOURCE_ENTITY = "turn_on_selection_source_entity"
 # When occupancy clears and the sensor flags the visit as a false detection,

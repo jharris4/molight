@@ -1,4 +1,4 @@
-"""Config entry migration: version 2 renamed settings keys after their field labels."""
+"""Config entry migration: version 2 renamed settings keys, 2.2 lists the selects."""
 
 from __future__ import annotations
 
@@ -33,10 +33,11 @@ from custom_components.molight.const import (
     CONF_SCHEDULE_SENSOR,
     CONF_TARGET_LIGHTS,
     CONF_TURN_OFF_TIMEOUT,
-    CONF_TURN_ON_SELECTION_ENTITY,
+    CONF_TURN_ON_SELECTION_ENTITIES,
     CONF_TURN_ON_SELECTION_OPTION,
     CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
     CONF_WARN_DURATION,
+    CONFIG_ENTRY_MINOR_VERSION,
     CONFIG_ENTRY_VERSION,
     DOMAIN,
     ENTITY_TYPE_ILLUMINANCE,
@@ -107,12 +108,6 @@ RENAMED = [
         30,
     ),
     (ENTITY_TYPE_REMOTE, "dim_step", CONF_BRIGHTNESS_STEP, 20),
-    (
-        ENTITY_TYPE_LIGHT,
-        "turn_on_select_entity",
-        CONF_TURN_ON_SELECTION_ENTITY,
-        "select.mode",
-    ),
     (ENTITY_TYPE_LIGHT, "turn_on_select_option", CONF_TURN_ON_SELECTION_OPTION, "Dim"),
     (
         ENTITY_TYPE_LIGHT,
@@ -137,12 +132,22 @@ RENAMED = [
 
 
 def _entry(
-    entity_type: str, settings: dict[str, Any], *, version: int = 1
+    entity_type: str,
+    settings: dict[str, Any],
+    *,
+    version: int = 1,
+    minor_version: int = 1,
 ) -> MockConfigEntry:
     """A saved entry: its settings in data and, as after an edit, in options too."""
     data = {CONF_ENTITY_TYPE: entity_type, **BASE[entity_type], **settings}
     options = {key: value for key, value in data.items() if key != CONF_ENTITY_TYPE}
-    return MockConfigEntry(domain=DOMAIN, data=data, options=options, version=version)
+    return MockConfigEntry(
+        domain=DOMAIN,
+        data=data,
+        options=options,
+        version=version,
+        minor_version=minor_version,
+    )
 
 
 def _set_referenced(hass: HomeAssistant, settings: dict[str, Any]) -> None:
@@ -242,14 +247,115 @@ async def test_entry_without_options_keeps_them_empty(hass: HomeAssistant) -> No
 
 
 @pytest.mark.asyncio
-async def test_version_2_entry_is_untouched(hass: HomeAssistant) -> None:
+async def test_current_entry_is_untouched(hass: HomeAssistant) -> None:
     """A current entry is not walked, whatever its keys happen to be."""
-    entry = _entry(ENTITY_TYPE_LIGHT, {"light_timeout": 45}, version=2)
+    entry = _entry(
+        ENTITY_TYPE_LIGHT,
+        {"light_timeout": 45, "turn_on_selection_entity": "select.mode"},
+        version=CONFIG_ENTRY_VERSION,
+        minor_version=CONFIG_ENTRY_MINOR_VERSION,
+    )
     before = dict(entry.data), dict(entry.options)
     await setup_entries(hass, entry)
 
     assert entry.version == CONFIG_ENTRY_VERSION
+    assert entry.minor_version == CONFIG_ENTRY_MINOR_VERSION
     assert (dict(entry.data), dict(entry.options)) == before
+
+
+@pytest.mark.asyncio
+async def test_entry_of_a_later_minor_version_loads_untouched(
+    hass: HomeAssistant,
+) -> None:
+    """A later release that only raised the minor version can be gone back from."""
+    entry = _entry(
+        ENTITY_TYPE_LIGHT,
+        {CONF_TURN_OFF_TIMEOUT: 45},
+        version=CONFIG_ENTRY_VERSION,
+        minor_version=CONFIG_ENTRY_MINOR_VERSION + 1,
+    )
+    before = dict(entry.data), dict(entry.options)
+    await setup_entries(hass, entry)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.minor_version == CONFIG_ENTRY_MINOR_VERSION + 1
+    assert (dict(entry.data), dict(entry.options)) == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("version", "old"),
+    [(1, "turn_on_select_entity"), (2, "turn_on_selection_entity")],
+    ids=["version 1", "version 2.1"],
+)
+async def test_turn_on_selection_entity_becomes_a_list(
+    hass: HomeAssistant, version: int, old: str
+) -> None:
+    """The one select entity is listed under the plural key, from either version."""
+    entry = _entry(ENTITY_TYPE_LIGHT, {old: "select.mode"}, version=version)
+    hass.states.async_set("select.mode", "Dim", {"options": ["Dim"]})
+    await setup_entries(hass, entry)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert (entry.version, entry.minor_version) == (
+        CONFIG_ENTRY_VERSION,
+        CONFIG_ENTRY_MINOR_VERSION,
+    )
+    for saved in (entry.data, entry.options):
+        assert saved[CONF_TURN_ON_SELECTION_ENTITIES] == ["select.mode"]
+        assert "turn_on_select_entity" not in saved
+        assert "turn_on_selection_entity" not in saved
+
+
+@pytest.mark.asyncio
+async def test_version_2_1_entry_without_a_selection_keeps_its_settings(
+    hass: HomeAssistant,
+) -> None:
+    """Only the minor version moves; version 2 keys are not renamed again."""
+    entry = _entry(ENTITY_TYPE_LIGHT, {"light_timeout": 45}, version=2)
+    before = dict(entry.data), dict(entry.options)
+    await setup_entries(hass, entry)
+
+    assert entry.minor_version == CONFIG_ENTRY_MINOR_VERSION
+    assert (dict(entry.data), dict(entry.options)) == before
+
+
+@pytest.mark.asyncio
+async def test_scheduled_light_selects_are_listed_in_both_settings_sets(
+    hass: HomeAssistant,
+) -> None:
+    outside = {
+        "turn_on_selection_entity": "select.day",
+        CONF_TURN_ON_SELECTION_OPTION: "Dim",
+    }
+    inside = {
+        "turn_on_selection_entity": "select.night",
+        CONF_TURN_ON_SELECTION_OPTION: "Dim",
+        CONF_TURN_ON_SELECTION_SOURCE_ENTITY: "input_select.mode",
+    }
+    entry = _entry(
+        ENTITY_TYPE_SCHEDULED_LIGHT,
+        {
+            CONF_SCHEDULE_SENSOR: "binary_sensor.night",
+            CONF_OUTSIDE_SCHEDULE_SETTINGS: outside,
+            CONF_INSIDE_SCHEDULE_SETTINGS: inside,
+        },
+        version=2,
+    )
+    hass.states.async_set("binary_sensor.night", "off")
+    await setup_entries(hass, entry)
+
+    assert entry.minor_version == CONFIG_ENTRY_MINOR_VERSION
+    for saved in (entry.data, entry.options):
+        assert saved[CONF_OUTSIDE_SCHEDULE_SETTINGS] == {
+            CONF_TURN_ON_SELECTION_ENTITIES: ["select.day"],
+            CONF_TURN_ON_SELECTION_OPTION: "Dim",
+        }
+        assert saved[CONF_INSIDE_SCHEDULE_SETTINGS] == {
+            CONF_TURN_ON_SELECTION_ENTITIES: ["select.night"],
+            CONF_TURN_ON_SELECTION_OPTION: "Dim",
+            CONF_TURN_ON_SELECTION_SOURCE_ENTITY: "input_select.mode",
+        }
 
 
 @pytest.mark.asyncio

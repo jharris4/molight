@@ -57,7 +57,7 @@ from custom_components.molight.const import (
     CONF_OCCUPANCY_SENSOR,
     CONF_STANDBY_BRIGHTNESS,
     CONF_TURN_OFF_TIMEOUT,
-    CONF_TURN_ON_SELECTION_ENTITY,
+    CONF_TURN_ON_SELECTION_ENTITIES,
     CONF_TURN_ON_SELECTION_OPTION,
     DOMAIN,
     ILLUMINANCE_MODE_CONTROL,
@@ -1386,7 +1386,7 @@ async def test_raise_waiting_for_its_selection_at_the_seed_replaces_standby(
     data = dict(entry.data)
     inside = {
         **data[CONF_INSIDE_SCHEDULE_SETTINGS],
-        CONF_TURN_ON_SELECTION_ENTITY: "select.scene",
+        CONF_TURN_ON_SELECTION_ENTITIES: ["select.scene"],
         CONF_TURN_ON_SELECTION_OPTION: "Night",
     }
     hass.config_entries.async_update_entry(

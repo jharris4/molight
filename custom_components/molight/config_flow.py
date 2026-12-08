@@ -94,7 +94,7 @@ from .const import (
     CONF_TIME_WINDOWS,
     CONF_TRIGGER_SENSORS,
     CONF_TURN_OFF_TIMEOUT,
-    CONF_TURN_ON_SELECTION_ENTITY,
+    CONF_TURN_ON_SELECTION_ENTITIES,
     CONF_TURN_ON_SELECTION_OPTION,
     CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
     CONF_WARN_BRIGHTNESS,
@@ -102,6 +102,7 @@ from .const import (
     CONF_WARN_DURATION,
     CONF_WARN_RGB_COLOR,
     CONF_WARN_TRANSITION,
+    CONFIG_ENTRY_MINOR_VERSION,
     CONFIG_ENTRY_VERSION,
     DATA_DISCOVERY_RESERVED,
     DEFAULT_BRIGHTNESS_STEP,
@@ -320,7 +321,7 @@ _LIGHT_SECTIONS: dict[str, tuple[str, ...]] = {
         CONF_AUTO_ON_COLOR_MODE,
         CONF_AUTO_ON_COLOR_TEMP,
         CONF_AUTO_ON_RGB_COLOR,
-        CONF_TURN_ON_SELECTION_ENTITY,
+        CONF_TURN_ON_SELECTION_ENTITIES,
         CONF_TURN_ON_SELECTION_OPTION,
         CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
         CONF_AUTO_ON_TRANSITION,
@@ -1058,37 +1059,32 @@ def _validate_turn_on_selection(
     hass: HomeAssistant, user_input: dict[str, Any]
 ) -> dict[str, str]:
     """Validate and normalize a virtual light's optional turn-on selection."""
-    select_entity = user_input.get(CONF_TURN_ON_SELECTION_ENTITY)
+    select_entities = list(user_input.get(CONF_TURN_ON_SELECTION_ENTITIES) or ())
     option = str(user_input.get(CONF_TURN_ON_SELECTION_OPTION) or "")
     source_entity = user_input.get(CONF_TURN_ON_SELECTION_SOURCE_ENTITY)
 
     if not option.strip():
         option = ""
-    if not select_entity and not option and not source_entity:
-        user_input.pop(CONF_TURN_ON_SELECTION_ENTITY, None)
+    if not select_entities and not option and not source_entity:
+        user_input.pop(CONF_TURN_ON_SELECTION_ENTITIES, None)
         user_input.pop(CONF_TURN_ON_SELECTION_OPTION, None)
         user_input.pop(CONF_TURN_ON_SELECTION_SOURCE_ENTITY, None)
         return {}
-    if not select_entity or not option:
+    if not select_entities or not option:
         return {"base": "turn_on_selection_incomplete"}
-    if source_entity == select_entity:
+    if source_entity in select_entities:
         return {
             CONF_TURN_ON_SELECTION_SOURCE_ENTITY: (
                 "turn_on_selection_source_same_as_entity"
             )
         }
 
-    select_state = hass.states.get(select_entity)
-    select_options = (
-        select_state.attributes.get(ATTR_OPTIONS) if select_state is not None else None
-    )
-    if (
-        isinstance(select_options, (list, tuple))
-        and (option := match_option(option, select_options)) is None
-    ):
+    offered, all_read = _turn_on_selection_options(hass, select_entities)
+    matched = _match_listed_option(option, offered)
+    if matched is None and all_read:
         return {"base": "turn_on_selection_invalid_option"}
     # Unverifiable options are stored as typed; each turn-on matches them.
-    user_input[CONF_TURN_ON_SELECTION_OPTION] = option
+    user_input[CONF_TURN_ON_SELECTION_OPTION] = option if matched is None else matched
 
     if source_entity:
         source_state = hass.states.get(source_entity)
@@ -1098,10 +1094,10 @@ def _validate_turn_on_selection(
             else None
         )
         if (
-            isinstance(select_options, (list, tuple))
+            all_read
             and isinstance(source_options, (list, tuple))
             and not any(
-                match_option(str(value), select_options) is not None
+                _match_listed_option(str(value), offered) is not None
                 for value in source_options
             )
         ):
@@ -1111,6 +1107,31 @@ def _validate_turn_on_selection(
                 )
             }
     return {}
+
+
+def _turn_on_selection_options(
+    hass: HomeAssistant, select_entities: Sequence[str]
+) -> tuple[list[Sequence[Any]], bool]:
+    """Return each select entity's readable options, and whether all were read."""
+    offered = [
+        options
+        for entity_id in select_entities
+        if (state := hass.states.get(entity_id)) is not None
+        and isinstance(options := state.attributes.get(ATTR_OPTIONS), (list, tuple))
+    ]
+    return offered, len(offered) == len(select_entities)
+
+
+def _match_listed_option(value: str, offered: Sequence[Sequence[Any]]) -> str | None:
+    """Return the option as the first select entity that offers it has it, or None."""
+    return next(
+        (
+            matched
+            for options in offered
+            if (matched := match_option(value, options)) is not None
+        ),
+        None,
+    )
 
 
 def _current_entity_ids(
@@ -1381,9 +1402,10 @@ def _clean_optional_values(values: dict[str, Any]) -> dict[str, Any]:
 def _carry_turn_on_selection(
     values: dict[str, Any], previous: dict[str, Any] | None
 ) -> None:
-    """Keep hidden selection-step values while its select entity stays unchanged."""
-    if not previous or values.get(CONF_TURN_ON_SELECTION_ENTITY) != previous.get(
-        CONF_TURN_ON_SELECTION_ENTITY
+    """Keep hidden selection-step values while its select entities all stay listed."""
+    kept = (previous or {}).get(CONF_TURN_ON_SELECTION_ENTITIES)
+    if not kept or not set(kept) <= set(
+        values.get(CONF_TURN_ON_SELECTION_ENTITIES) or ()
     ):
         return
     for key in (CONF_TURN_ON_SELECTION_OPTION, CONF_TURN_ON_SELECTION_SOURCE_ENTITY):
@@ -1593,9 +1615,9 @@ def _light_setting_fields(
                     vol.Optional(CONF_AUTO_ON_COLOR_TEMP): _COLOR_TEMP_SELECTOR,
                     vol.Optional(CONF_AUTO_ON_RGB_COLOR): _RGB_COLOR_SELECTOR,
                     vol.Optional(
-                        CONF_TURN_ON_SELECTION_ENTITY
+                        CONF_TURN_ON_SELECTION_ENTITIES
                     ): selector.EntitySelector(
-                        selector.EntitySelectorConfig(domain="select", multiple=False)
+                        selector.EntitySelectorConfig(domain="select", multiple=True)
                     ),
                     vol.Optional(CONF_AUTO_ON_TRANSITION): _TRANSITION_SELECTOR,
                     vol.Optional(CONF_AUTO_OFF_TRANSITION): _TRANSITION_SELECTOR,
@@ -1646,23 +1668,37 @@ def _light_setting_fields(
     return fields
 
 
-def _turn_on_selection_fields(select_entity: str) -> dict:
-    """Fields shown after a virtual light's turn-on selection entity is known."""
+def _turn_on_selection_fields(hass: HomeAssistant, select_entities: list[str]) -> dict:
+    """Fields shown after a virtual light's turn-on selection entities are known."""
+    if len(select_entities) == 1:
+        option_selector: selector.Selector = selector.StateSelector(
+            selector.StateSelectorConfig(
+                entity_id=select_entities[0],
+                hide_states=[STATE_UNAVAILABLE, STATE_UNKNOWN],
+                multiple=False,
+            )
+        )
+    else:
+        # A state selector takes one entity: list every entity's options, once each.
+        offered, all_read = _turn_on_selection_options(hass, select_entities)
+        option_selector = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=list(
+                    dict.fromkeys(str(o) for options in offered for o in options)
+                ),
+                custom_value=not all_read,
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        )
     return {
         vol.Optional(CONF_TURN_ON_SELECTION_SOURCE_ENTITY): selector.EntitySelector(
             selector.EntitySelectorConfig(
                 domain=["input_select", "select"],
-                exclude_entities=[select_entity],
+                exclude_entities=select_entities,
                 multiple=False,
             )
         ),
-        vol.Required(CONF_TURN_ON_SELECTION_OPTION): selector.StateSelector(
-            selector.StateSelectorConfig(
-                entity_id=select_entity,
-                hide_states=[STATE_UNAVAILABLE, STATE_UNKNOWN],
-                multiple=False,
-            )
-        ),
+        vol.Required(CONF_TURN_ON_SELECTION_OPTION): option_selector,
     }
 
 
@@ -2197,13 +2233,13 @@ class _ScheduledLightSettingsSteps:
             )
             if not errors:
                 _carry_turn_on_selection(flat, previous)
-                if flat.get(CONF_TURN_ON_SELECTION_ENTITY):
+                if flat.get(CONF_TURN_ON_SELECTION_ENTITIES):
                     self._scheduled_light_settings[settings_set] = (
                         _clean_optional_values(flat)
                     )
                     self._scheduled_light_pending_settings_set = settings_set
                     return await self.async_step_scheduled_light_selection()
-                # No select entity: drop any stale option and option source entity.
+                # No select entities: drop any stale option and option source entity.
                 _validate_turn_on_selection(self.hass, flat)
                 self._scheduled_light_settings[settings_set] = _clean_optional_values(
                     flat
@@ -2282,7 +2318,7 @@ class _ScheduledLightSettingsSteps:
                 )
                 return await self._scheduled_light_next(settings_set)
 
-        select_entity = flat[CONF_TURN_ON_SELECTION_ENTITY]
+        select_entities = flat[CONF_TURN_ON_SELECTION_ENTITIES]
         suggested = {
             key: flat[key]
             for key in (
@@ -2294,11 +2330,11 @@ class _ScheduledLightSettingsSteps:
         return self.async_show_form(
             step_id="scheduled_light_selection",
             data_schema=self.add_suggested_values_to_schema(
-                vol.Schema(_turn_on_selection_fields(select_entity)),
+                vol.Schema(_turn_on_selection_fields(self.hass, select_entities)),
                 user_input or suggested,
             ),
             errors=errors,
-            description_placeholders={"entity_id": select_entity},
+            description_placeholders={"entity_id": ", ".join(select_entities)},
         )
 
 
@@ -2308,6 +2344,7 @@ class MoLightConfigFlow(
     """Handle a config flow for MoLight."""
 
     VERSION = CONFIG_ENTRY_VERSION
+    MINOR_VERSION = CONFIG_ENTRY_MINOR_VERSION
 
     def __init__(self) -> None:
         """Initialize the config flow's cross-step stash."""
@@ -3070,7 +3107,7 @@ class MoLightConfigFlow(
             ):
                 errors["base"] = "schedule_sensor_not_schedule"
             if not errors:
-                if flat.get(CONF_TURN_ON_SELECTION_ENTITY):
+                if flat.get(CONF_TURN_ON_SELECTION_ENTITIES):
                     self._light_pending = {"kind": "discovery", "flat": flat}
                     return await self.async_step_light_selection()
                 _validate_turn_on_selection(self.hass, flat)
@@ -4022,7 +4059,7 @@ class MoLightConfigFlow(
             if not errors:
                 errors.update(self._new_light_errors(flat))
             if not errors:
-                if flat.get(CONF_TURN_ON_SELECTION_ENTITY):
+                if flat.get(CONF_TURN_ON_SELECTION_ENTITIES):
                     self._light_pending = {
                         "kind": "create",
                         "flat": flat,
@@ -4098,7 +4135,7 @@ class MoLightConfigFlow(
                 self._light_selection_values = {
                     key: flat[key]
                     for key in (
-                        CONF_TURN_ON_SELECTION_ENTITY,
+                        CONF_TURN_ON_SELECTION_ENTITIES,
                         CONF_TURN_ON_SELECTION_OPTION,
                         CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
                     )
@@ -4119,17 +4156,17 @@ class MoLightConfigFlow(
                 # been taken since; only that form can change them.
                 return self._show_light_form(pending["prefill"], errors)
 
-        select_entity = flat[CONF_TURN_ON_SELECTION_ENTITY]
-        suggested = {CONF_TURN_ON_SELECTION_ENTITY: select_entity}
+        select_entities = flat[CONF_TURN_ON_SELECTION_ENTITIES]
+        suggested = {CONF_TURN_ON_SELECTION_ENTITIES: select_entities}
         _carry_turn_on_selection(suggested, self._light_selection_values)
-        schema = vol.Schema(_turn_on_selection_fields(select_entity))
+        schema = vol.Schema(_turn_on_selection_fields(self.hass, select_entities))
         return self.async_show_form(
             step_id="light_selection",
             data_schema=self.add_suggested_values_to_schema(
                 schema, user_input if user_input is not None else suggested
             ),
             errors=errors,
-            description_placeholders={"entity_id": select_entity},
+            description_placeholders={"entity_id": ", ".join(select_entities)},
         )
 
     # ------------------------------------------------------------------
@@ -4302,7 +4339,7 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
         self._light_selection_values = {
             key: self._cfg[key]
             for key in (
-                CONF_TURN_ON_SELECTION_ENTITY,
+                CONF_TURN_ON_SELECTION_ENTITIES,
                 CONF_TURN_ON_SELECTION_OPTION,
                 CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
             )
@@ -4792,7 +4829,7 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
             ):
                 errors["base"] = "schedule_sensor_not_schedule"
             if not errors:
-                if flat.get(CONF_TURN_ON_SELECTION_ENTITY):
+                if flat.get(CONF_TURN_ON_SELECTION_ENTITIES):
                     self._light_pending = {"flat": flat}
                     return await self.async_step_light_selection()
                 _validate_turn_on_selection(self.hass, flat)
@@ -4874,17 +4911,17 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
             if not errors:
                 return self._finish(_clean_optional_values(flat))
 
-        select_entity = flat[CONF_TURN_ON_SELECTION_ENTITY]
-        suggested = {CONF_TURN_ON_SELECTION_ENTITY: select_entity}
+        select_entities = flat[CONF_TURN_ON_SELECTION_ENTITIES]
+        suggested = {CONF_TURN_ON_SELECTION_ENTITIES: select_entities}
         _carry_turn_on_selection(suggested, self._light_selection_values)
-        schema = vol.Schema(_turn_on_selection_fields(select_entity))
+        schema = vol.Schema(_turn_on_selection_fields(self.hass, select_entities))
         return self.async_show_form(
             step_id="light_selection",
             data_schema=self.add_suggested_values_to_schema(
                 schema, user_input if user_input is not None else suggested
             ),
             errors=errors,
-            description_placeholders={"entity_id": select_entity},
+            description_placeholders={"entity_id": ", ".join(select_entities)},
         )
 
     # ------------------------------------------------------------------

@@ -55,7 +55,7 @@ from custom_components.molight.const import (
     CONF_SCHEDULE_MODE,
     CONF_SCHEDULE_SENSOR,
     CONF_TURN_OFF_TIMEOUT,
-    CONF_TURN_ON_SELECTION_ENTITY,
+    CONF_TURN_ON_SELECTION_ENTITIES,
     CONF_TURN_ON_SELECTION_OPTION,
     CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
     CONF_WARN_BRIGHTNESS,
@@ -176,7 +176,7 @@ def make_light_entry(
     auto_off_transition: float | None = None,
     effect_transition: float | None = None,
     warn_transition: float | None = None,
-    turn_on_selection_entity: str | None = None,
+    turn_on_selection_entities: list[str] | None = None,
     turn_on_selection_option: str | None = None,
     turn_on_selection_source_entity: str | None = None,
 ) -> MockConfigEntry:
@@ -246,8 +246,8 @@ def make_light_entry(
         data[CONF_EFFECT_TRANSITION] = effect_transition
     if warn_transition is not None:
         data[CONF_WARN_TRANSITION] = warn_transition
-    if turn_on_selection_entity is not None:
-        data[CONF_TURN_ON_SELECTION_ENTITY] = turn_on_selection_entity
+    if turn_on_selection_entities is not None:
+        data[CONF_TURN_ON_SELECTION_ENTITIES] = turn_on_selection_entities
     if turn_on_selection_option is not None:
         data[CONF_TURN_ON_SELECTION_OPTION] = turn_on_selection_option
     if turn_on_selection_source_entity is not None:

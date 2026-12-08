@@ -64,7 +64,7 @@ from custom_components.molight.const import (
     CONF_TIME_WINDOWS,
     CONF_TRIGGER_SENSORS,
     CONF_TURN_OFF_TIMEOUT,
-    CONF_TURN_ON_SELECTION_ENTITY,
+    CONF_TURN_ON_SELECTION_ENTITIES,
     CONF_TURN_ON_SELECTION_OPTION,
     CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
     DOMAIN,
@@ -165,7 +165,7 @@ _LIGHT_REFERENCES = {
     CONF_ILLUMINANCE_SENSOR: "binary_sensor.bright",
     CONF_DOOR_SENSOR: "binary_sensor.door",
     CONF_KEEP_ON_ENTITIES: ["switch.keep_on_a", "switch.keep_on_b"],
-    CONF_TURN_ON_SELECTION_ENTITY: "select.target",
+    CONF_TURN_ON_SELECTION_ENTITIES: ["select.target", "select.target_2"],
     CONF_TURN_ON_SELECTION_OPTION: "Cozy",
     CONF_TURN_ON_SELECTION_SOURCE_ENTITY: "select.source",
 }
@@ -580,7 +580,7 @@ async def test_select_entities_on_new_entity_ids_still_apply_the_turn_on_selecti
     await setup_entries(
         hass,
         make_light_entry(
-            turn_on_selection_entity="select.preset",
+            turn_on_selection_entities=["select.preset"],
             turn_on_selection_option="Cozy",
             turn_on_selection_source_entity="select.mood",
         ),

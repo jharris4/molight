@@ -118,7 +118,7 @@ Maintain occupancy sensor: binary_sensor.living_presence  # only holds an on lig
 Illuminance sensor:     binary_sensor.living_dark_enough
 Illuminance mode:       Control   # dark gates turn-ons AND bright forces off
 Auto-on brightness:     60        # automatic turn-ons come up at 60%; manual left alone
-Turn-on selection entity: select.living_wled_preset
+Turn-on selection entities: select.living_wled_preset
 # The next two fields are asked on a second step after submitting this form:
 Option source entity:      input_select.living_theme  # changed by calendar/automations
 Fixed/fallback option:     Warm White Solid           # picked from WLED's offered options

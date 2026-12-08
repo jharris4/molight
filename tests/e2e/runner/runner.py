@@ -43,6 +43,7 @@ EVENT_CASETA = "event.e2e_button_caseta"
 EVENT_HUE = "event.e2e_button_hue"
 EVENT_STANDARD = "event.e2e_button_standard"
 TURN_ON_SELECT = "select.e2e_turn_on_selection"
+PLAYLIST_SELECT = "select.e2e_turn_on_playlist"
 SOURCE_SELECT = "select.e2e_source_mode"
 VIRTUAL_OCCUPANCY = "binary_sensor.e2e_occupancy"
 RAW_TIMER_MOTION = "binary_sensor.e2e_raw_occupancy"
@@ -149,6 +150,7 @@ REMOVAL_LIGHT = "light.e2e_removal_light"
 REMOTE_LAST_ACTION = "sensor.e2e_remote_last_action"
 PRESET_REMOTE_LAST_ACTION = "sensor.e2e_preset_remote_last_action"
 PARK_LIGHT = "light.e2e_park"
+LISTED_LIGHT = "light.e2e_listed"
 PARK_SCHEDULE = "binary_sensor.e2e_park_schedule"
 PARK_SCHEDULED_LIGHT = "light.e2e_park_scheduled"
 FADE_LIGHT = "light.e2e_fade"
@@ -804,7 +806,7 @@ def light_settings(brightness: int, *, inside: bool) -> dict[str, Any]:
         "behavior": {
             "auto_on_brightness": brightness,
             "auto_on_transition": 1,
-            "turn_on_selection_entity": TURN_ON_SELECT,
+            "turn_on_selection_entities": [TURN_ON_SELECT],
         },
     }
 
@@ -9315,7 +9317,7 @@ def create_park_light(client: HomeAssistantClient) -> str:
             "lights": [RAW_MULTI_DIMMER, RAW_MULTI_RGB],
             "turn_off_timeout": 12,
             **EMPTY_LIGHT_SECTIONS,
-            "behavior": {"turn_on_selection_entity": TURN_ON_SELECT},
+            "behavior": {"turn_on_selection_entities": [TURN_ON_SELECT]},
             "warning": {"warn_duration": 20, "warn_brightness": 20},
             "advanced": {"entity_id": "e2e_park"},
         },
@@ -9346,7 +9348,7 @@ def create_park_scheduled_light(client: HomeAssistantClient) -> str:
         {
             **EMPTY_LIGHT_SECTIONS,
             "turn_off_timeout": 30,
-            "behavior": {"turn_on_selection_entity": TURN_ON_SELECT},
+            "behavior": {"turn_on_selection_entities": [TURN_ON_SELECT]},
         },
     )
     expect_step(result, "scheduled_light_selection")
@@ -9655,6 +9657,54 @@ def run_select_in_flight_scenarios(client: HomeAssistantClient) -> None:
     )
 
 
+def run_listed_selects_scenario(client: HomeAssistantClient) -> None:
+    """A light listing two select entities sends the option to the one offering it."""
+    option_before = client.state(TURN_ON_SELECT)["state"]
+    result = start_create(client, "light")
+    expect_step(result, "light")
+    result = client.continue_flow(
+        result,
+        {
+            "name": "E2E Listed",
+            "lights": [RAW_MULTI_DIMMER],
+            "turn_off_timeout": 30,
+            **EMPTY_LIGHT_SECTIONS,
+            "behavior": {
+                "turn_on_selection_entities": [TURN_ON_SELECT, PLAYLIST_SELECT]
+            },
+            "advanced": {"entity_id": "e2e_listed"},
+        },
+    )
+    expect_step(result, "light_selection")
+    # Offered by the second listed entity only.
+    result = client.continue_flow(result, {"turn_on_selection_option": "Party"})
+    entry_id = finish_creation(result, "Listed-selects light")
+    assert_entry_loaded(client, entry_id)
+    wait_member(client, RAW_MULTI_DIMMER, None)
+
+    client.call_service(
+        "light", "turn_on", {"entity_id": LISTED_LIGHT, "brightness": 100}
+    )
+    wait_member(client, RAW_MULTI_DIMMER, 100)
+    client.wait_state(PLAYLIST_SELECT, lambda state: state["state"] == "Party", "Party")
+    client.wait_state(
+        LISTED_LIGHT,
+        lambda state: (
+            state["attributes"].get("last_turn_on_selection_option") == "Party"
+        ),
+        "reporting the 'Party' selection",
+    )
+    if client.state(TURN_ON_SELECT)["state"] != option_before:
+        raise AssertionError("The first listed select entity got an option it lacks")
+
+    park_light_off(client, LISTED_LIGHT, RAW_MULTI_DIMMER)
+    remove_entry_and_entity(client, entry_id, LISTED_LIGHT)
+    client.call_service(
+        "select", "select_option", {"entity_id": PLAYLIST_SELECT, "option": "Sunrise"}
+    )
+    print("PASS: an option goes to the listed select entity that offers it")
+
+
 # Self-contained behavior scenarios, grouped into shards of similar duration
 # that each run on their own fresh Home Assistant.
 SCENARIO_SHARDS: dict[str, list[Callable[[HomeAssistantClient], None]]] = {
@@ -9682,6 +9732,7 @@ SCENARIO_SHARDS: dict[str, list[Callable[[HomeAssistantClient], None]]] = {
         run_combined_extras_scenarios,
         run_combined_schedule_scenarios,
         run_select_in_flight_scenarios,
+        run_listed_selects_scenario,
     ],
     "c": [
         # First, while nothing else wraps the lux sensor.

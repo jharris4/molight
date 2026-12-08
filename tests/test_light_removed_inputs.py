@@ -652,7 +652,7 @@ async def test_real_light_going_missing_does_not_cancel_a_waiting_resend(
         make_light_entry(
             lights=[MEMBER, "light.real_2"],
             timeout=60,
-            turn_on_selection_entity="select.preset",
+            turn_on_selection_entities=["select.preset"],
             turn_on_selection_option="Cozy",
         ),
     )

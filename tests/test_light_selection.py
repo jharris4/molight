@@ -25,7 +25,7 @@ from custom_components.molight.const import (
     CONF_OCCUPANCY_SENSOR,
     CONF_STANDBY_BRIGHTNESS,
     CONF_TURN_OFF_TIMEOUT,
-    CONF_TURN_ON_SELECTION_ENTITY,
+    CONF_TURN_ON_SELECTION_ENTITIES,
     CONF_TURN_ON_SELECTION_OPTION,
     CONF_WARN_BRIGHTNESS,
     CONF_WARN_DURATION,
@@ -68,7 +68,7 @@ def _selection_entry(
     return make_light_entry(
         name="Selection Light",
         lights=["light.ambient"],
-        turn_on_selection_entity="select.ambient_theme",
+        turn_on_selection_entities=["select.ambient_theme"],
         turn_on_selection_option=option,
         turn_on_selection_source_entity=source_entity,
         **kwargs,
@@ -1701,7 +1701,7 @@ async def test_standby_whose_select_call_never_answers_still_comes_on(
             inside={
                 CONF_TURN_OFF_TIMEOUT: 60,
                 CONF_STANDBY_BRIGHTNESS: 20,
-                CONF_TURN_ON_SELECTION_ENTITY: "select.ambient_theme",
+                CONF_TURN_ON_SELECTION_ENTITIES: ["select.ambient_theme"],
                 CONF_TURN_ON_SELECTION_OPTION: "Cozy",
             },
         ),
@@ -2082,7 +2082,7 @@ async def test_members_reporting_in_off_after_the_turn_on_get_it_again(
             lights=members,
             occupancy="binary_sensor.occ",
             auto_on_brightness=40,
-            turn_on_selection_entity="select.ambient_theme",
+            turn_on_selection_entities=["select.ambient_theme"],
             turn_on_selection_option="Cozy",
         ),
     )
@@ -2342,7 +2342,7 @@ async def test_physical_turn_on_of_another_member_during_a_select_on_device_over
         make_light_entry(
             name="Selection Light",
             lights=["light.ambient", "light.lamp"],
-            turn_on_selection_entity="select.ambient_theme",
+            turn_on_selection_entities=["select.ambient_theme"],
             turn_on_selection_option="Cozy",
             occupancy="binary_sensor.occ",
             auto_on_brightness=40,
@@ -2461,12 +2461,12 @@ async def test_physical_turn_on_on_the_select_device_with_no_call_running_is_cla
 _SCHEDULE = "binary_sensor.settings_schedule"
 _PRESET = {
     CONF_TURN_OFF_TIMEOUT: 60,
-    CONF_TURN_ON_SELECTION_ENTITY: "select.ambient_theme",
+    CONF_TURN_ON_SELECTION_ENTITIES: ["select.ambient_theme"],
     CONF_TURN_ON_SELECTION_OPTION: "Cozy",
 }
 _OTHER_SELECT = {
     CONF_TURN_OFF_TIMEOUT: 60,
-    CONF_TURN_ON_SELECTION_ENTITY: "select.other_theme",
+    CONF_TURN_ON_SELECTION_ENTITIES: ["select.other_theme"],
     CONF_TURN_ON_SELECTION_OPTION: "Cozy",
 }
 _OTHER_SETTINGS = {
@@ -3271,7 +3271,7 @@ async def _lit_pair(
     entry = make_light_entry(
         name="Selection Light",
         lights=["light.ambient", "light.other"],
-        turn_on_selection_entity="select.ambient_theme",
+        turn_on_selection_entities=["select.ambient_theme"],
         turn_on_selection_option="Cozy",
         **kwargs,
     )
@@ -3759,3 +3759,274 @@ async def test_select_on_device_as_the_select_call_returns_is_no_physical_turn_o
     assert state.attributes["brightness"] == _BRIGHTNESS[trigger]
     assert state.attributes["last_turn_on_selection_option"] == "Cozy"
     assert _physical_timestamps(hass) == {}
+
+
+# ---------------------------------------------------------------------------
+# Several turn-on selection entities
+# ---------------------------------------------------------------------------
+
+_STRIP_PRESET = "select.strip_preset"
+_STRIP_PLAYLIST = "select.strip_playlist"
+
+
+def _strip_entry(
+    *,
+    entities: tuple[str, ...] = (_STRIP_PRESET, _STRIP_PLAYLIST),
+    option: str | None = "Cozy",
+    **kwargs: Any,
+):
+    """Build a virtual light listing a strip's preset and playlist selects."""
+    return make_light_entry(
+        name="Selection Light",
+        lights=["light.ambient"],
+        turn_on_selection_entities=list(entities),
+        turn_on_selection_option=option,
+        **kwargs,
+    )
+
+
+def _selects(hass: HomeAssistant) -> list[tuple[str, str]]:
+    """Record (entity, option) of each select call."""
+    selected: list[tuple[str, str]] = []
+
+    async def select_option(call: ServiceCall) -> None:
+        selected.append((call.data["entity_id"], call.data["option"]))
+
+    hass.services.async_register("select", "select_option", select_option)
+    return selected
+
+
+async def _turn_on_strip(hass: HomeAssistant) -> dict[str, Any]:
+    """Turn the virtual light on and return its attributes."""
+    await hass.services.async_call(
+        "light", "turn_on", {"entity_id": "light.selection_light"}, blocking=True
+    )
+    await settle(hass)
+    state = hass.states.get("light.selection_light")
+    assert state.state == "on"
+    return state.attributes
+
+
+@pytest.mark.asyncio
+async def test_option_goes_to_the_listed_entity_that_offers_it(
+    hass: HomeAssistant,
+) -> None:
+    """A playlist's name is sent to the playlist select, not the preset select."""
+    selected = _selects(hass)
+    hass.states.async_set(_STRIP_PRESET, "Cozy", {"options": ["Cozy", "Bright"]})
+    hass.states.async_set(_STRIP_PLAYLIST, "unknown", {"options": ["Party"]})
+    await setup_entries(hass, _strip_entry(option="Party"))
+
+    attributes = await _turn_on_strip(hass)
+
+    assert selected == [(_STRIP_PLAYLIST, "Party")]
+    assert attributes["last_turn_on_selection_option"] == "Party"
+    assert attributes["last_turn_on_selection_source"] == "fixed"
+
+
+@pytest.mark.asyncio
+async def test_option_offered_by_two_listed_entities_goes_to_the_first(
+    hass: HomeAssistant,
+) -> None:
+    selected = _selects(hass)
+    hass.states.async_set(_STRIP_PRESET, "Bright", {"options": ["Cozy", "Bright"]})
+    hass.states.async_set(_STRIP_PLAYLIST, "unknown", {"options": ["Cozy"]})
+    await setup_entries(hass, _strip_entry(entities=(_STRIP_PLAYLIST, _STRIP_PRESET)))
+
+    await _turn_on_strip(hass)
+
+    assert selected == [(_STRIP_PLAYLIST, "Cozy")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("playlist", ["unavailable", "missing"])
+async def test_unusable_listed_entity_is_skipped_without_a_warning(
+    hass: HomeAssistant, playlist: str
+) -> None:
+    """A strip with no playlists has an unavailable playlist select that offers
+    nothing: the preset select still gets the option, and nothing is logged."""
+    selected = _selects(hass)
+    hass.states.async_set(_STRIP_PRESET, "Bright", {"options": ["Cozy", "Bright"]})
+    if playlist == "unavailable":
+        hass.states.async_set(_STRIP_PLAYLIST, "unavailable", {"options": []})
+    await setup_entries(hass, _strip_entry(entities=(_STRIP_PLAYLIST, _STRIP_PRESET)))
+
+    attributes = await _turn_on_strip(hass)
+
+    assert selected == [(_STRIP_PRESET, "Cozy")]
+    assert attributes["last_turn_on_selection_option"] == "Cozy"
+
+
+@pytest.mark.asyncio
+async def test_unavailable_listed_entity_is_not_sent_an_option_it_lists(
+    hass: HomeAssistant,
+) -> None:
+    """A strip that is offline still lists its presets; the other entity is used."""
+    selected = _selects(hass)
+    hass.states.async_set(_STRIP_PRESET, "unavailable", {"options": ["Cozy"]})
+    hass.states.async_set(_STRIP_PLAYLIST, "unknown", {"options": ["Cozy"]})
+    await setup_entries(hass, _strip_entry())
+
+    await _turn_on_strip(hass)
+
+    assert selected == [(_STRIP_PLAYLIST, "Cozy")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.allow_warning_log
+async def test_no_usable_listed_entity_warns_once(hass: HomeAssistant, caplog) -> None:
+    selected = _selects(hass)
+    hass.states.async_set(_STRIP_PRESET, "unavailable", {"options": ["Cozy"]})
+    await setup_entries(hass, _strip_entry())
+
+    attributes = await _turn_on_strip(hass)
+    await hass.services.async_call(
+        "light", "turn_off", {"entity_id": "light.selection_light"}, blocking=True
+    )
+    await _turn_on_strip(hass)
+
+    assert selected == []
+    assert attributes["last_turn_on_selection_option"] is None
+    warnings = [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING and "Turn-on selection" in r.getMessage()
+    ]
+    assert warnings == [
+        (
+            f"Turn-on selection entities {_STRIP_PRESET} is unavailable, "
+            f"{_STRIP_PLAYLIST} is missing; turning on the lights without it"
+        )
+    ]
+
+
+@pytest.mark.asyncio
+async def test_source_value_goes_to_the_listed_entity_that_offers_it(
+    hass: HomeAssistant,
+) -> None:
+    selected = _selects(hass)
+    hass.states.async_set(_STRIP_PRESET, "Bright", {"options": ["Cozy", "Bright"]})
+    hass.states.async_set(_STRIP_PLAYLIST, "unknown", {"options": ["Party"]})
+    hass.states.async_set("input_select.desired_theme", "Party")
+    await setup_entries(
+        hass,
+        _strip_entry(turn_on_selection_source_entity="input_select.desired_theme"),
+    )
+
+    attributes = await _turn_on_strip(hass)
+
+    assert selected == [(_STRIP_PLAYLIST, "Party")]
+    assert attributes["last_turn_on_selection_source"] == "input_select.desired_theme"
+
+
+@pytest.mark.asyncio
+async def test_source_value_no_listed_entity_offers_uses_the_fallback(
+    hass: HomeAssistant,
+) -> None:
+    """The fixed/fallback option is looked up in every listed entity too."""
+    selected = _selects(hass)
+    hass.states.async_set(_STRIP_PRESET, "Bright", {"options": ["Bright"]})
+    hass.states.async_set(_STRIP_PLAYLIST, "unknown", {"options": ["Cozy"]})
+    hass.states.async_set("input_select.desired_theme", "Gone")
+    await setup_entries(
+        hass,
+        _strip_entry(turn_on_selection_source_entity="input_select.desired_theme"),
+    )
+
+    attributes = await _turn_on_strip(hass)
+
+    assert selected == [(_STRIP_PLAYLIST, "Cozy")]
+    assert attributes["last_turn_on_selection_source"] == "fixed"
+
+
+@pytest.mark.asyncio
+@pytest.mark.allow_warning_log
+async def test_option_no_listed_entity_offers_is_not_sent(
+    hass: HomeAssistant, caplog
+) -> None:
+    selected = _selects(hass)
+    hass.states.async_set(_STRIP_PRESET, "Bright", {"options": ["Bright"]})
+    hass.states.async_set(_STRIP_PLAYLIST, "unknown", {"options": ["Party"]})
+    await setup_entries(hass, _strip_entry())
+
+    attributes = await _turn_on_strip(hass)
+
+    assert selected == []
+    assert attributes["last_turn_on_selection_option"] is None
+    assert (
+        "Unable to resolve a turn-on selection option for "
+        f"{_STRIP_PRESET}, {_STRIP_PLAYLIST}" in caplog.text
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("playlist_options", "expected"),
+    [(["Cozy"], (_STRIP_PLAYLIST, "Cozy")), (["Party"], (_STRIP_PRESET, "Mystery"))],
+    ids=["fallback offered", "nothing offered"],
+)
+async def test_entity_with_unreadable_options_is_tried_last(
+    hass: HomeAssistant, playlist_options: list[str], expected: tuple[str, str]
+) -> None:
+    """An entity whose options can't be read takes the first candidate, but only
+    once no readable entity offers the source value or the fallback."""
+    selected = _selects(hass)
+    hass.states.async_set(_STRIP_PRESET, "Normal")
+    hass.states.async_set(_STRIP_PLAYLIST, "unknown", {"options": playlist_options})
+    hass.states.async_set("input_select.desired_theme", "Mystery")
+    await setup_entries(
+        hass,
+        _strip_entry(turn_on_selection_source_entity="input_select.desired_theme"),
+    )
+
+    await _turn_on_strip(hass)
+
+    assert selected == [expected]
+
+
+@pytest.mark.asyncio
+async def test_unavailable_select_keeps_its_options_attribute(
+    hass: HomeAssistant,
+) -> None:
+    """What the forms and the skip above rely on: Home Assistant writes a
+    select's options whatever its availability, as a WLED strip with no
+    playlists does for its playlist select."""
+
+    class _NoPlaylists(RealSelect):
+        _attr_options = []  # noqa: RUF012
+        _attr_available = False
+
+    await add_real(hass, _NoPlaylists("strip_playlist"))
+
+    state = hass.states.get(_STRIP_PLAYLIST)
+    assert state.state == "unavailable"
+    assert state.attributes["options"] == []
+
+
+@pytest.mark.asyncio
+async def test_select_on_the_device_of_the_second_listed_entity_is_not_physical(
+    hass: HomeAssistant,
+) -> None:
+    """Every listed entity speaks for its device while the select call runs."""
+    hass.states.async_set(_STRIP_PRESET, "Bright", {"options": ["Bright"]})
+    hass.states.async_set(_STRIP_PLAYLIST, "unknown", {"options": ["Cozy"]})
+    _one_device(hass, _STRIP_PLAYLIST, "light.ambient")
+    select = _SlowSelect(hass)
+    calls = _light_calls(hass)
+    hass.states.async_set("binary_sensor.occ", "off")
+    hass.states.async_set("light.ambient", "off")
+    await setup_entries(
+        hass, _strip_entry(occupancy="binary_sensor.occ", auto_on_brightness=40)
+    )
+    hass.states.async_set("binary_sensor.occ", "on")
+    await asyncio.wait_for(select.started.wait(), 2)
+
+    hass.states.async_set("light.ambient", "on", {"brightness": 77})
+    await _drain(hass)
+    assert calls == []
+    select.release.set()
+    await settle(hass)
+
+    state = hass.states.get("light.selection_light")
+    assert calls == [("turn_on", _BRIGHTNESS["occupancy"])]
+    assert state.attributes["last_on_physical"] is None

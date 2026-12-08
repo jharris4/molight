@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Standard button events from Home Assistant 2026.12**: Zigbee remotes on ZHA
   and other buttons with `single_press`, `press_end` or `multi_press` fire
   single and double clicks. ISY buttons are rejected for now.
+- **Several turn-on selection entities**: list a WLED strip's preset and
+  playlist selects together, and the option goes to the one that offers it.
 
 ## [2.0.0] - 2026-11-19
 

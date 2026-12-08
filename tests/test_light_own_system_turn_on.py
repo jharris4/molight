@@ -392,7 +392,7 @@ async def test_the_follow_up_applies_the_turn_on_selection(hass, freezer) -> Non
         hass,
         _hall(
             OCCUPANCY_TURN_ON_OWN_SYSTEM,
-            turn_on_selection_entity="select.scene",
+            turn_on_selection_entities=["select.scene"],
             turn_on_selection_option="Cozy",
         ),
         binary_sensor__occ="off",

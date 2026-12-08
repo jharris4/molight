@@ -199,7 +199,30 @@ async def test_turn_on_selection_is_named(hass) -> None:
         make_light_entry(
             name="Hall",
             occupancy=OCC,
-            turn_on_selection_entity="select.theme",
+            turn_on_selection_entities=["select.theme"],
+            turn_on_selection_option="Bright",
+        ),
+        binary_sensor__occ="off",
+    )
+
+    hass.states.async_set(OCC, "on")
+    await settle(hass)
+
+    assert records == [_turned_on(REASON_OCCUPANCY, selection="Bright")]
+    assert hass.states.get("select.theme").state == "Bright"
+
+
+@pytest.mark.asyncio
+async def test_turn_on_selection_of_a_second_listed_entity_is_named(hass) -> None:
+    """The option is in the event whichever listed select entity takes it."""
+    await add_real(hass, RealSelect("theme"))
+    hass.states.async_set("select.playlist", "unavailable", {"options": []})
+    records = await _setup(
+        hass,
+        make_light_entry(
+            name="Hall",
+            occupancy=OCC,
+            turn_on_selection_entities=["select.playlist", "select.theme"],
             turn_on_selection_option="Bright",
         ),
         binary_sensor__occ="off",

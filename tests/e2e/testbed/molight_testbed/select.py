@@ -11,10 +11,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import controller_for_entry
-from .const import SOURCE_SELECT, TURN_ON_SELECT
+from .const import PLAYLIST_SELECT, SOURCE_SELECT, TURN_ON_SELECT
 from .entity import TestbedEntity
 
 OPTIONS = ["Cozy", "Focus", "Night"]
+# A second select on the same strip, offering none of the options above.
+PLAYLIST_OPTIONS = ["Party", "Sunrise"]
 
 
 class TestbedSelect(TestbedEntity, SelectEntity):
@@ -24,11 +26,10 @@ class TestbedSelect(TestbedEntity, SelectEntity):
     until the test releases them, and applies its option only then.
     """
 
-    _attr_options = OPTIONS
-
-    def __init__(self, *args: Any) -> None:
+    def __init__(self, *args: Any, options: list[str] = OPTIONS) -> None:
         """Initialize a select that answers at once."""
         super().__init__(*args)
+        self._attr_options = options
         self._released = asyncio.Event()
         self._released.set()
         self._parked_calls = 0
@@ -85,7 +86,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Add the option source and turn-on selection select fixtures."""
+    """Add the option source and the two turn-on selection select fixtures."""
     controller = controller_for_entry(hass, entry)
     async_add_entities(
         [
@@ -94,6 +95,13 @@ async def async_setup_entry(
                 TURN_ON_SELECT,
                 "select.e2e_turn_on_selection",
                 "E2E Turn-on Selection",
+            ),
+            TestbedSelect(
+                controller,
+                PLAYLIST_SELECT,
+                "select.e2e_turn_on_playlist",
+                "E2E Turn-on Playlist",
+                options=PLAYLIST_OPTIONS,
             ),
             TestbedSelect(
                 controller,

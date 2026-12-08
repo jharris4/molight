@@ -112,7 +112,7 @@ from custom_components.molight.const import (
     CONF_TIME_WINDOWS,
     CONF_TRIGGER_SENSORS,
     CONF_TURN_OFF_TIMEOUT,
-    CONF_TURN_ON_SELECTION_ENTITY,
+    CONF_TURN_ON_SELECTION_ENTITIES,
     CONF_TURN_ON_SELECTION_OPTION,
     CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
     CONF_WARN_BRIGHTNESS,
@@ -1208,7 +1208,7 @@ async def test_scheduled_light_turn_on_selection_for_each_settings_set(
         {
             **EMPTY_LIGHT_SECTIONS,
             CONF_TURN_OFF_TIMEOUT: 300,
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.mode"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.mode"]},
         },
     )
     assert result["step_id"] == "scheduled_light_selection"
@@ -1222,7 +1222,7 @@ async def test_scheduled_light_turn_on_selection_for_each_settings_set(
         {
             **EMPTY_INSIDE_LIGHT_SECTIONS,
             CONF_TURN_OFF_TIMEOUT: 300,
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.mode"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.mode"]},
         },
     )
     assert result["step_id"] == "scheduled_light_selection"
@@ -1529,7 +1529,7 @@ async def test_scheduled_light_inside_selection_prefills_from_outside(
     settings = {
         **EMPTY_LIGHT_SECTIONS,
         CONF_TURN_OFF_TIMEOUT: 300,
-        SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.mode"},
+        SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.mode"]},
     }
     result = await hass.config_entries.flow.async_configure(result["flow_id"], settings)
     result = await hass.config_entries.flow.async_configure(
@@ -1542,7 +1542,9 @@ async def test_scheduled_light_inside_selection_prefills_from_outside(
     assert result["step_id"] == "scheduled_light_inside"
     # The inside form is prefilled with the outside settings, select entity included.
     suggested = _suggested_values(result["data_schema"])
-    assert suggested[SECTION_BEHAVIOR][CONF_TURN_ON_SELECTION_ENTITY] == "select.mode"
+    assert suggested[SECTION_BEHAVIOR][CONF_TURN_ON_SELECTION_ENTITIES] == [
+        "select.mode"
+    ]
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {**settings, SECTION_STANDBY: {}}
@@ -1583,13 +1585,13 @@ async def test_scheduled_light_options_edit_and_clear_turn_on_selection(
             CONF_SCHEDULE_SENSOR: "binary_sensor.night_schedule",
             CONF_OUTSIDE_SCHEDULE_SETTINGS: {
                 CONF_TURN_OFF_TIMEOUT: 300,
-                CONF_TURN_ON_SELECTION_ENTITY: "select.mode",
+                CONF_TURN_ON_SELECTION_ENTITIES: ["select.mode"],
                 CONF_TURN_ON_SELECTION_OPTION: "Day",
                 CONF_TURN_ON_SELECTION_SOURCE_ENTITY: "input_select.theme",
             },
             CONF_INSIDE_SCHEDULE_SETTINGS: {
                 CONF_TURN_OFF_TIMEOUT: 60,
-                CONF_TURN_ON_SELECTION_ENTITY: "select.mode",
+                CONF_TURN_ON_SELECTION_ENTITIES: ["select.mode"],
                 CONF_TURN_ON_SELECTION_OPTION: "Night",
             },
         },
@@ -1607,7 +1609,9 @@ async def test_scheduled_light_options_edit_and_clear_turn_on_selection(
     )
     assert result["step_id"] == "scheduled_light_outside"
     suggested = _suggested_values(result["data_schema"])
-    assert suggested[SECTION_BEHAVIOR][CONF_TURN_ON_SELECTION_ENTITY] == "select.mode"
+    assert suggested[SECTION_BEHAVIOR][CONF_TURN_ON_SELECTION_ENTITIES] == [
+        "select.mode"
+    ]
 
     # Outside: keep the select entity, so the selection step shows the entry settings.
     result = await hass.config_entries.options.async_configure(
@@ -1615,7 +1619,7 @@ async def test_scheduled_light_options_edit_and_clear_turn_on_selection(
         {
             **EMPTY_LIGHT_SECTIONS,
             CONF_TURN_OFF_TIMEOUT: 300,
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.mode"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.mode"]},
         },
     )
     assert result["step_id"] == "scheduled_light_selection"
@@ -1642,7 +1646,9 @@ async def test_scheduled_light_options_edit_and_clear_turn_on_selection(
     )
     assert result["step_id"] == "scheduled_light_inside"
     suggested = _suggested_values(result["data_schema"])
-    assert suggested[SECTION_BEHAVIOR][CONF_TURN_ON_SELECTION_ENTITY] == "select.mode"
+    assert suggested[SECTION_BEHAVIOR][CONF_TURN_ON_SELECTION_ENTITIES] == [
+        "select.mode"
+    ]
 
     # Inside: clear the select entity; no selection step, and its values are dropped.
     result = await hass.config_entries.options.async_configure(
@@ -1653,12 +1659,12 @@ async def test_scheduled_light_options_edit_and_clear_turn_on_selection(
 
     cfg = entry_settings(entry)
     outside = cfg[CONF_OUTSIDE_SCHEDULE_SETTINGS]
-    assert outside[CONF_TURN_ON_SELECTION_ENTITY] == "select.mode"
+    assert outside[CONF_TURN_ON_SELECTION_ENTITIES] == ["select.mode"]
     assert outside[CONF_TURN_ON_SELECTION_OPTION] == "Dusk"
     # The resubmitted option source entity survives the trip through the selection step.
     assert outside[CONF_TURN_ON_SELECTION_SOURCE_ENTITY] == "input_select.theme"
     inside = cfg[CONF_INSIDE_SCHEDULE_SETTINGS]
-    assert CONF_TURN_ON_SELECTION_ENTITY not in inside
+    assert CONF_TURN_ON_SELECTION_ENTITIES not in inside
     assert CONF_TURN_ON_SELECTION_OPTION not in inside
     assert CONF_TURN_ON_SELECTION_SOURCE_ENTITY not in inside
 
@@ -1679,7 +1685,7 @@ async def test_scheduled_light_options_edit_and_clear_turn_on_selection(
         {
             **EMPTY_LIGHT_SECTIONS,
             CONF_TURN_OFF_TIMEOUT: 300,
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.mode"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.mode"]},
         },
     )
     assert result["step_id"] == "scheduled_light_selection"
@@ -1735,7 +1741,7 @@ async def test_scheduled_light_options_inside_selection_step(
         {
             **EMPTY_INSIDE_LIGHT_SECTIONS,
             CONF_TURN_OFF_TIMEOUT: 60,
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.mode"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.mode"]},
         },
     )
     assert result["step_id"] == "scheduled_light_selection"
@@ -1747,7 +1753,7 @@ async def test_scheduled_light_options_inside_selection_step(
     await hass.async_block_till_done()
 
     cfg = entry_settings(entry)
-    assert CONF_TURN_ON_SELECTION_ENTITY not in cfg[CONF_OUTSIDE_SCHEDULE_SETTINGS]
+    assert CONF_TURN_ON_SELECTION_ENTITIES not in cfg[CONF_OUTSIDE_SCHEDULE_SETTINGS]
     assert cfg[CONF_INSIDE_SCHEDULE_SETTINGS][CONF_TURN_ON_SELECTION_OPTION] == "Night"
 
 
@@ -1892,7 +1898,7 @@ async def test_light_flow_stores_turn_on_selection(hass: HomeAssistant) -> None:
             CONF_NAME: "WLED",
             CONF_LIGHTS: ["light.wled_real"],
             CONF_TURN_OFF_TIMEOUT: 300,
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.wled_preset"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.wled_preset"]},
         },
     )
     assert result["step_id"] == "light_selection"
@@ -1911,7 +1917,7 @@ async def test_light_flow_stores_turn_on_selection(hass: HomeAssistant) -> None:
     )
 
     assert result["type"] == FlowResultType.CREATE_ENTRY
-    assert result["data"][CONF_TURN_ON_SELECTION_ENTITY] == "select.wled_preset"
+    assert result["data"][CONF_TURN_ON_SELECTION_ENTITIES] == ["select.wled_preset"]
     assert result["data"][CONF_TURN_ON_SELECTION_OPTION] == "Christmas"
 
 
@@ -1923,7 +1929,7 @@ async def _reach_selection(hass: HomeAssistant, flow: str) -> tuple[dict, Any]:
 
     Returns that step's result and the flow manager to submit it with.
     """
-    behavior = {SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: _PRESET}}
+    behavior = {SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: [_PRESET]}}
     manager = hass.config_entries.flow
     if flow == "create":
         result = await _start_create(hass)
@@ -2103,7 +2109,7 @@ async def test_light_flow_late_entity_id_conflict_returns_to_light_form(
         CONF_NAME: "WLED",
         CONF_LIGHTS: ["light.wled_real"],
         CONF_TURN_OFF_TIMEOUT: 300,
-        SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.wled_preset"},
+        SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.wled_preset"]},
         SECTION_ADVANCED: {CONF_ENTITY_ID: "racy"},
     }
     result = await _start_create(hass)
@@ -2141,7 +2147,7 @@ async def test_light_flow_late_entity_id_conflict_returns_to_light_form(
         result["flow_id"],
         {
             **light_form,
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.other"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.other"]},
             SECTION_ADVANCED: {CONF_ENTITY_ID: "wled"},
         },
     )
@@ -2175,7 +2181,7 @@ async def test_light_flow_rejects_invalid_turn_on_fallback(
             CONF_NAME: "WLED",
             CONF_LIGHTS: ["light.wled"],
             CONF_TURN_OFF_TIMEOUT: 300,
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.wled_preset"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.wled_preset"]},
         },
     )
     assert result["step_id"] == "light_selection"
@@ -2212,7 +2218,7 @@ async def test_light_flow_stores_turn_on_selection_source(
             CONF_NAME: "WLED",
             CONF_LIGHTS: ["light.wled_real"],
             CONF_TURN_OFF_TIMEOUT: 300,
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.wled_preset"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.wled_preset"]},
         },
     )
     source_selector = _selector_config(result, CONF_TURN_ON_SELECTION_SOURCE_ENTITY)
@@ -2246,7 +2252,7 @@ async def test_light_flow_rejects_select_entity_as_option_source(
     errors = _validate_turn_on_selection(
         hass,
         {
-            CONF_TURN_ON_SELECTION_ENTITY: "select.wled_preset",
+            CONF_TURN_ON_SELECTION_ENTITIES: ["select.wled_preset"],
             CONF_TURN_ON_SELECTION_SOURCE_ENTITY: "select.wled_preset",
             CONF_TURN_ON_SELECTION_OPTION: "Warm White",
         },
@@ -2283,7 +2289,7 @@ async def test_light_flow_rejects_source_without_matching_options(
             CONF_NAME: "WLED",
             CONF_LIGHTS: ["light.wled"],
             CONF_TURN_OFF_TIMEOUT: 300,
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.wled_preset"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.wled_preset"]},
         },
     )
 
@@ -2313,7 +2319,7 @@ async def test_light_options_can_clear_turn_on_selection(hass: HomeAssistant) ->
             CONF_NAME: "WLED",
             CONF_LIGHTS: ["light.wled_real"],
             CONF_TURN_OFF_TIMEOUT: 300,
-            CONF_TURN_ON_SELECTION_ENTITY: "select.wled_preset",
+            CONF_TURN_ON_SELECTION_ENTITIES: ["select.wled_preset"],
             CONF_TURN_ON_SELECTION_OPTION: "Christmas",
         },
     )
@@ -2335,7 +2341,7 @@ async def test_light_options_can_clear_turn_on_selection(hass: HomeAssistant) ->
     await hass.async_block_till_done()
 
     cfg = entry_settings(light)
-    assert CONF_TURN_ON_SELECTION_ENTITY not in cfg
+    assert CONF_TURN_ON_SELECTION_ENTITIES not in cfg
     assert CONF_TURN_ON_SELECTION_OPTION not in cfg
     assert CONF_TURN_ON_SELECTION_SOURCE_ENTITY not in cfg
 
@@ -2358,7 +2364,7 @@ async def test_light_options_prefill_and_update_turn_on_selection(
             CONF_NAME: "WLED",
             CONF_LIGHTS: ["light.wled_real"],
             CONF_TURN_OFF_TIMEOUT: 300,
-            CONF_TURN_ON_SELECTION_ENTITY: "select.wled_preset",
+            CONF_TURN_ON_SELECTION_ENTITIES: ["select.wled_preset"],
             CONF_TURN_ON_SELECTION_OPTION: "Christmas",
             CONF_TURN_ON_SELECTION_SOURCE_ENTITY: "input_select.seasonal_theme",
         },
@@ -2375,7 +2381,7 @@ async def test_light_options_prefill_and_update_turn_on_selection(
             CONF_NAME: "WLED",
             CONF_LIGHTS: ["light.wled_real"],
             CONF_TURN_OFF_TIMEOUT: 300,
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.wled_preset"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.wled_preset"]},
         },
     )
 
@@ -2416,7 +2422,7 @@ async def test_light_options_selection_not_prefilled_after_select_entity_change(
             CONF_NAME: "WLED",
             CONF_LIGHTS: ["light.wled_real"],
             CONF_TURN_OFF_TIMEOUT: 300,
-            CONF_TURN_ON_SELECTION_ENTITY: "select.wled_preset",
+            CONF_TURN_ON_SELECTION_ENTITIES: ["select.wled_preset"],
             CONF_TURN_ON_SELECTION_OPTION: "Christmas",
             CONF_TURN_ON_SELECTION_SOURCE_ENTITY: "input_select.seasonal_theme",
         },
@@ -2432,11 +2438,304 @@ async def test_light_options_selection_not_prefilled_after_select_entity_change(
             CONF_LIGHTS: ["light.wled_real"],
             CONF_TURN_OFF_TIMEOUT: 300,
             # Unavailable, so any fixed/fallback option would be accepted as is.
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.other"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.other"]},
         },
     )
     assert result["step_id"] == "light_selection"
     assert _suggested_values(result["data_schema"]) == {}
+
+
+_STRIP = ["select.wled_preset", "select.wled_playlist"]
+
+
+def _strip_selects(hass: HomeAssistant, playlist: str = "offered") -> None:
+    """A strip's preset select, and its playlist select in the given condition."""
+    hass.states.async_set(
+        "select.wled_preset", "Warm White", {"options": ["Warm White", "Christmas"]}
+    )
+    if playlist == "offered":
+        hass.states.async_set(
+            "select.wled_playlist", "unknown", {"options": ["Party", "Christmas"]}
+        )
+    elif playlist == "none":
+        # A strip with no playlists: unavailable, offering nothing.
+        hass.states.async_set("select.wled_playlist", "unavailable", {"options": []})
+
+
+async def _create_strip_selection(
+    hass: HomeAssistant, entities: list[str] | None = None
+) -> dict:
+    """Advance the create flow to the turn-on selection step for the strip."""
+    result = await _start_create(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_ENTITY_TYPE: ENTITY_TYPE_LIGHT}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            **EMPTY_LIGHT_CREATE_SECTIONS,
+            CONF_NAME: "WLED",
+            CONF_LIGHTS: ["light.wled_real"],
+            CONF_TURN_OFF_TIMEOUT: 300,
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: entities or _STRIP},
+        },
+    )
+    assert result["step_id"] == "light_selection"
+    return result
+
+
+@pytest.mark.asyncio
+async def test_light_flow_lists_the_options_of_every_select_entity(
+    hass: HomeAssistant,
+) -> None:
+    """Two select entities give one picker: each option once, in list order."""
+    _strip_selects(hass)
+    result = await _create_strip_selection(hass)
+
+    option_selector = _selector_config(result, CONF_TURN_ON_SELECTION_OPTION)
+    assert option_selector["options"] == ["Warm White", "Christmas", "Party"]
+    assert option_selector["custom_value"] is False
+    source_selector = _selector_config(result, CONF_TURN_ON_SELECTION_SOURCE_ENTITY)
+    assert source_selector["exclude_entities"] == _STRIP
+    assert result["description_placeholders"] == {
+        "entity_id": "select.wled_preset, select.wled_playlist"
+    }
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_TURN_ON_SELECTION_OPTION: "Party"}
+    )
+
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_TURN_ON_SELECTION_ENTITIES] == _STRIP
+    assert result["data"][CONF_TURN_ON_SELECTION_OPTION] == "Party"
+
+
+@pytest.mark.asyncio
+async def test_light_flow_select_offering_nothing_keeps_the_picker(
+    hass: HomeAssistant,
+) -> None:
+    """An unavailable playlist select still lists its (no) options, so the
+    picker offers the presets and takes no typed value."""
+    _strip_selects(hass, playlist="none")
+    result = await _create_strip_selection(hass)
+
+    option_selector = _selector_config(result, CONF_TURN_ON_SELECTION_OPTION)
+    assert option_selector["options"] == ["Warm White", "Christmas"]
+    assert option_selector["custom_value"] is False
+    assert _validate_turn_on_selection(
+        hass,
+        {
+            CONF_TURN_ON_SELECTION_ENTITIES: _STRIP,
+            CONF_TURN_ON_SELECTION_OPTION: "Party",
+        },
+    ) == {"base": "turn_on_selection_invalid_option"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("typed", "stored"),
+    [("Not Listed", "Not Listed"), ("  Christmas  ", "Christmas")],
+    ids=["unverifiable", "offered"],
+)
+async def test_light_flow_select_with_unreadable_options_takes_a_typed_option(
+    hass: HomeAssistant, typed: str, stored: str
+) -> None:
+    """A select entity that is missing can't be checked: a typed option is
+    stored as typed, unless another listed entity offers it."""
+    _strip_selects(hass, playlist="missing")
+    result = await _create_strip_selection(hass)
+
+    option_selector = _selector_config(result, CONF_TURN_ON_SELECTION_OPTION)
+    assert option_selector["options"] == ["Warm White", "Christmas"]
+    assert option_selector["custom_value"] is True
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_TURN_ON_SELECTION_OPTION: typed}
+    )
+
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_TURN_ON_SELECTION_OPTION] == stored
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("source_options", "errors"),
+    [
+        (["Party", "Playoffs"], None),
+        (
+            ["Game Night", "Playoffs"],
+            {
+                CONF_TURN_ON_SELECTION_SOURCE_ENTITY: (
+                    "turn_on_selection_source_no_matching_options"
+                )
+            },
+        ),
+    ],
+    ids=["second entity matches", "none matches"],
+)
+async def test_light_flow_source_must_share_an_option_with_a_select_entity(
+    hass: HomeAssistant, source_options: list[str], errors: dict | None
+) -> None:
+    """One option in common with any listed entity is enough."""
+    _strip_selects(hass)
+    hass.states.async_set(
+        "input_select.outdoor_theme", source_options[0], {"options": source_options}
+    )
+    result = await _create_strip_selection(hass)
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_TURN_ON_SELECTION_SOURCE_ENTITY: "input_select.outdoor_theme",
+            CONF_TURN_ON_SELECTION_OPTION: "Warm White",
+        },
+    )
+
+    if errors:
+        assert result["type"] == FlowResultType.FORM
+        assert result["errors"] == errors
+    else:
+        assert result["type"] == FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.asyncio
+async def test_light_flow_rejects_any_listed_select_entity_as_option_source(
+    hass: HomeAssistant,
+) -> None:
+    _strip_selects(hass)
+    errors = _validate_turn_on_selection(
+        hass,
+        {
+            CONF_TURN_ON_SELECTION_ENTITIES: _STRIP,
+            CONF_TURN_ON_SELECTION_SOURCE_ENTITY: "select.wled_playlist",
+            CONF_TURN_ON_SELECTION_OPTION: "Warm White",
+        },
+    )
+
+    assert errors == {
+        CONF_TURN_ON_SELECTION_SOURCE_ENTITY: (
+            "turn_on_selection_source_same_as_entity"
+        )
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("entities", "kept"),
+    [
+        (["select.wled_preset", "select.wled_playlist"], True),
+        (["select.wled_playlist", "select.wled_preset"], True),
+        (["select.wled_playlist"], False),
+    ],
+    ids=["one added", "one added first", "replaced"],
+)
+async def test_light_options_selection_is_kept_while_its_select_entities_stay_listed(
+    hass: HomeAssistant, entities: list[str], kept: bool
+) -> None:
+    """Adding the playlist select keeps the option and the option source entity;
+    dropping the select entity they were picked for starts blank."""
+    _strip_selects(hass)
+    light = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_ENTITY_TYPE: ENTITY_TYPE_LIGHT,
+            CONF_NAME: "WLED",
+            CONF_LIGHTS: ["light.wled_real"],
+            CONF_TURN_OFF_TIMEOUT: 300,
+            CONF_TURN_ON_SELECTION_ENTITIES: ["select.wled_preset"],
+            CONF_TURN_ON_SELECTION_OPTION: "Christmas",
+            CONF_TURN_ON_SELECTION_SOURCE_ENTITY: "input_select.seasonal_theme",
+        },
+    )
+    await setup_entries(hass, light)
+
+    result = await hass.config_entries.options.async_init(light.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            **EMPTY_LIGHT_SECTIONS,
+            CONF_NAME: "WLED",
+            CONF_LIGHTS: ["light.wled_real"],
+            CONF_TURN_OFF_TIMEOUT: 300,
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: entities},
+        },
+    )
+
+    assert result["step_id"] == "light_selection"
+    assert _suggested_values(result["data_schema"]) == (
+        {
+            CONF_TURN_ON_SELECTION_OPTION: "Christmas",
+            CONF_TURN_ON_SELECTION_SOURCE_ENTITY: "input_select.seasonal_theme",
+        }
+        if kept
+        else {}
+    )
+
+
+@pytest.mark.asyncio
+async def test_scheduled_light_lists_select_entities_for_each_settings_set(
+    hass: HomeAssistant,
+) -> None:
+    """Each settings set takes its own list, and its step the combined picker."""
+    await _setup_night_schedule(hass)
+    _strip_selects(hass)
+    result = await _start_create(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULED_LIGHT}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_NAME: "Hallway",
+            CONF_LIGHTS: ["light.hallway_real"],
+            CONF_SCHEDULE_SENSOR: "binary_sensor.night_schedule",
+            SECTION_ADVANCED: {},
+        },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            **EMPTY_LIGHT_SECTIONS,
+            CONF_TURN_OFF_TIMEOUT: 300,
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: _STRIP},
+        },
+    )
+    assert result["step_id"] == "scheduled_light_selection"
+    assert _selector_config(result, CONF_TURN_ON_SELECTION_OPTION)["options"] == [
+        "Warm White",
+        "Christmas",
+        "Party",
+    ]
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_TURN_ON_SELECTION_OPTION: "Party"}
+    )
+    assert result["step_id"] == "scheduled_light_inside"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            **EMPTY_INSIDE_LIGHT_SECTIONS,
+            CONF_TURN_OFF_TIMEOUT: 300,
+            SECTION_BEHAVIOR: {
+                CONF_TURN_ON_SELECTION_ENTITIES: ["select.wled_playlist"]
+            },
+        },
+    )
+    assert result["step_id"] == "scheduled_light_selection"
+    assert _selector_config(result, CONF_TURN_ON_SELECTION_OPTION)["entity_id"] == (
+        "select.wled_playlist"
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_TURN_ON_SELECTION_OPTION: "Christmas"}
+    )
+
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    outside = result["data"][CONF_OUTSIDE_SCHEDULE_SETTINGS]
+    assert outside[CONF_TURN_ON_SELECTION_ENTITIES] == _STRIP
+    assert outside[CONF_TURN_ON_SELECTION_OPTION] == "Party"
+    inside = result["data"][CONF_INSIDE_SCHEDULE_SETTINGS]
+    assert inside[CONF_TURN_ON_SELECTION_ENTITIES] == ["select.wled_playlist"]
+    assert inside[CONF_TURN_ON_SELECTION_OPTION] == "Christmas"
 
 
 @pytest.mark.asyncio
@@ -3283,7 +3582,7 @@ async def test_light_options_selection_step_keeps_a_blank_timeout(
             **EMPTY_LIGHT_SECTIONS,
             CONF_NAME: "Hall",
             CONF_LIGHTS: ["light.hall_real"],
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.scene"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.scene"]},
         },
     )
     assert result["step_id"] == "light_selection"
@@ -3316,7 +3615,7 @@ async def test_light_options_final_page_accepts_a_blank_timeout_raised_meanwhile
             CONF_NAME: "Hall",
             CONF_LIGHTS: ["light.hall_real"],
             SECTION_SENSORS: {CONF_OCCUPANCY_SENSOR: "binary_sensor.test_occupancy"},
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.scene"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.scene"]},
         },
     )
     assert result["step_id"] == "light_selection"
@@ -4118,7 +4417,7 @@ async def test_discover_light_creates_with_turn_on_selection(
         {
             **EMPTY_LIGHT_SECTIONS,
             SECTION_BEHAVIOR: {
-                CONF_TURN_ON_SELECTION_ENTITY: "select.desk_preset",
+                CONF_TURN_ON_SELECTION_ENTITIES: ["select.desk_preset"],
             },
         },
     )
@@ -4137,7 +4436,7 @@ async def test_discover_light_creates_with_turn_on_selection(
         if entry_settings(entry).get(CONF_LIGHTS) == ["light.desk"]
     ]
     assert len(created) == 1
-    assert created[0].data[CONF_TURN_ON_SELECTION_ENTITY] == "select.desk_preset"
+    assert created[0].data[CONF_TURN_ON_SELECTION_ENTITIES] == ["select.desk_preset"]
     assert created[0].data[CONF_TURN_ON_SELECTION_OPTION] == "Relax"
 
 
@@ -7374,7 +7673,7 @@ async def test_light_selection_step_rejects_blank_option(
             CONF_NAME: "WLED",
             CONF_LIGHTS: ["light.wled"],
             CONF_TURN_OFF_TIMEOUT: 300,
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.wled_preset"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.wled_preset"]},
         },
     )
     assert result["step_id"] == "light_selection"
@@ -7405,7 +7704,7 @@ async def test_options_light_selection_invalid_option_errors(
             CONF_NAME: "WLED",
             CONF_LIGHTS: ["light.wled_real"],
             CONF_TURN_OFF_TIMEOUT: 300,
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.wled_preset"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.wled_preset"]},
         },
     )
     assert result["step_id"] == "light_selection"
@@ -7809,7 +8108,7 @@ async def test_light_options_final_page_rejects_cycle_closed_meanwhile(
                 **settings_set,
                 CONF_NAME: "Hall",
                 CONF_LIGHTS: ["light.outer"],
-                SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.scene"},
+                SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.scene"]},
             },
         )
         assert result["step_id"] == "light_selection"
@@ -8086,7 +8385,7 @@ async def test_light_options_final_page_rejects_a_light_taken_meanwhile(
                 **settings_set,
                 CONF_NAME: "Hall",
                 CONF_LIGHTS: ["light.free"],
-                SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.scene"},
+                SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.scene"]},
             },
         )
         assert result["step_id"] == "light_selection"
@@ -8172,7 +8471,7 @@ async def test_light_create_final_page_rejects_a_light_taken_meanwhile(
         }
         if last_step == "selection":
             user_input[SECTION_BEHAVIOR] = {
-                CONF_TURN_ON_SELECTION_ENTITY: "select.scene"
+                CONF_TURN_ON_SELECTION_ENTITIES: ["select.scene"]
             }
         elif last_step == "wrapped_lights":
             user_input[CONF_LIGHTS] = [member, "light.inner"]
@@ -8271,7 +8570,7 @@ async def test_light_final_page_rechecks_a_keep_on_group_edited_behind_it(
         await setup_entries(hass, entry)
         flow = hass.config_entries.options
     keep_on = {SECTION_SENSORS: {CONF_KEEP_ON_ENTITIES: ["light.keep"]}}
-    select = {SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.scene"}}
+    select = {SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.scene"]}}
     settings_set = {**EMPTY_LIGHT_SECTIONS, CONF_TURN_OFF_TIMEOUT: 60}
     members = [member, "light.inner"] if "wrapped" in last_step else [member]
 
@@ -8507,7 +8806,9 @@ async def _submit_wrap_form(
         CONF_TURN_OFF_TIMEOUT: 60,
     }
     if form.endswith("selection"):
-        user_input[SECTION_BEHAVIOR] = {CONF_TURN_ON_SELECTION_ENTITY: "select.scene"}
+        user_input[SECTION_BEHAVIOR] = {
+            CONF_TURN_ON_SELECTION_ENTITIES: ["select.scene"]
+        }
     result = await manager.async_configure(result["flow_id"], user_input)
     if first_page_only:
         return result
@@ -8751,7 +9052,7 @@ async def test_light_options_final_page_rejects_a_group_given_a_virtual_light(
                 CONF_NAME: "Den",
                 CONF_LIGHTS: ["light.living"],
                 CONF_TURN_OFF_TIMEOUT: 60,
-                SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.scene"},
+                SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.scene"]},
             },
         )
         assert result["step_id"] == "light_selection"
@@ -8920,7 +9221,7 @@ async def test_discovery_rechecks_picks_a_group_edit_made_overlap(
     assert result["step_id"] == "discover_light_defaults"
     defaults = dict(EMPTY_LIGHT_SECTIONS)
     if last_step == "selection":
-        defaults[SECTION_BEHAVIOR] = {CONF_TURN_ON_SELECTION_ENTITY: "select.scene"}
+        defaults[SECTION_BEHAVIOR] = {CONF_TURN_ON_SELECTION_ENTITIES: ["select.scene"]}
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], defaults
         )
@@ -9435,7 +9736,7 @@ async def test_light_selection_step_rejects_timeout_raised_meanwhile(
         CONF_LIGHTS: ["light.hall_real"],
         CONF_TURN_OFF_TIMEOUT: 60,
         SECTION_SENSORS: {CONF_OCCUPANCY_SENSOR: "binary_sensor.test_occupancy"},
-        SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.scene"},
+        SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.scene"]},
     }
     result = await _start_create(hass)
     result = await hass.config_entries.flow.async_configure(
@@ -9564,7 +9865,7 @@ async def test_discovery_selection_step_rejects_timeout_raised_meanwhile(
             **EMPTY_LIGHT_SECTIONS,
             CONF_TURN_OFF_TIMEOUT: 60,
             SECTION_SENSORS: {CONF_OCCUPANCY_SENSOR: "binary_sensor.test_occupancy"},
-            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.desk_preset"},
+            SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.desk_preset"]},
         },
     )
     assert result["step_id"] == "light_selection"
@@ -9628,7 +9929,7 @@ async def test_light_options_final_page_rejects_timeout_raised_meanwhile(
                 **referencing,
                 CONF_NAME: "Hall",
                 CONF_LIGHTS: ["light.hall_real"],
-                SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITY: "select.scene"},
+                SECTION_BEHAVIOR: {CONF_TURN_ON_SELECTION_ENTITIES: ["select.scene"]},
             },
         )
         assert result["step_id"] == "light_selection"

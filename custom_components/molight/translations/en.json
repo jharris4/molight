@@ -283,7 +283,7 @@
               "auto_on_color_mode": "Auto-on color mode",
               "auto_on_color_temp": "Auto-on color temperature",
               "auto_on_rgb_color": "Auto-on color",
-              "turn_on_selection_entity": "Turn-on selection entity",
+              "turn_on_selection_entities": "Turn-on selection entities",
               "auto_on_transition": "Auto-on transition",
               "auto_off_transition": "Auto-off transition"
             },
@@ -293,7 +293,7 @@
               "auto_on_color_mode": "Optional. Whether automatic turn-ons apply a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
               "auto_on_color_temp": "Optional. White color temperature (Kelvin) for automatic turn-ons, applied to lights that support it. Manual turn-ons keep their own color.",
               "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it. Manual turn-ons keep their own color.",
-              "turn_on_selection_entity": "Optional. The select entity to set before this virtual light turns on, such as a WLED preset, theme, mood, or mode select. The next step picks the required fixed/fallback option from its available options, plus an optional option source entity.",
+              "turn_on_selection_entities": "Optional. The select entity to set before this virtual light turns on, such as a WLED preset, theme, mood, or mode select. When several are chosen, such as a WLED strip's preset and playlist selects, the option goes to the first that offers it. The next step picks the required fixed/fallback option from their available options, plus an optional option source entity.",
               "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
               "auto_off_transition": "Optional. Fade time for automatic turn-offs (the timer finishing, going bright, schedule window end). A manual off is unaffected."
             }
@@ -579,7 +579,7 @@
               "auto_on_color_mode": "Auto-on color mode",
               "auto_on_color_temp": "Auto-on color temperature",
               "auto_on_rgb_color": "Auto-on color",
-              "turn_on_selection_entity": "Turn-on selection entity",
+              "turn_on_selection_entities": "Turn-on selection entities",
               "auto_on_transition": "Auto-on transition",
               "auto_off_transition": "Auto-off transition"
             },
@@ -589,7 +589,7 @@
               "auto_on_color_mode": "Optional. Whether automatic turn-ons apply a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
               "auto_on_color_temp": "Optional. White color temperature (Kelvin) for automatic turn-ons, applied to lights that support it. Manual turn-ons keep their own color.",
               "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it. Manual turn-ons keep their own color.",
-              "turn_on_selection_entity": "Optional. The select entity to set before this virtual light turns on, such as a WLED preset, theme, mood, or mode select. The next step picks the required fixed/fallback option from its available options, plus an optional option source entity.",
+              "turn_on_selection_entities": "Optional. The select entity to set before this virtual light turns on, such as a WLED preset, theme, mood, or mode select. When several are chosen, such as a WLED strip's preset and playlist selects, the option goes to the first that offers it. The next step picks the required fixed/fallback option from their available options, plus an optional option source entity.",
               "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
               "auto_off_transition": "Optional. Fade time for automatic turn-offs (the timer finishing, going bright, schedule window end). A manual off is unaffected."
             }
@@ -708,7 +708,7 @@
               "auto_on_color_mode": "Auto-on color mode",
               "auto_on_color_temp": "Auto-on color temperature",
               "auto_on_rgb_color": "Auto-on color",
-              "turn_on_selection_entity": "Turn-on selection entity",
+              "turn_on_selection_entities": "Turn-on selection entities",
               "auto_on_transition": "Auto-on transition",
               "auto_off_transition": "Auto-off transition"
             },
@@ -718,7 +718,7 @@
               "auto_on_color_mode": "Optional. Whether automatic turn-ons apply a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
               "auto_on_color_temp": "Optional. White color temperature (Kelvin) for automatic turn-ons, applied to lights that support it.",
               "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it.",
-              "turn_on_selection_entity": "Optional. The select entity to set before this Virtual Scheduled Light turns on. The next step picks its fixed/fallback option and an optional option source entity.",
+              "turn_on_selection_entities": "Optional. The select entity to set before this Virtual Scheduled Light turns on. When several are chosen, the option goes to the first that offers it. The next step picks the fixed/fallback option and an optional option source entity.",
               "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
               "auto_off_transition": "Optional. Fade time for automatic turn-offs. A manual off is unaffected."
             }
@@ -800,7 +800,7 @@
               "auto_on_color_mode": "Auto-on color mode",
               "auto_on_color_temp": "Auto-on color temperature",
               "auto_on_rgb_color": "Auto-on color",
-              "turn_on_selection_entity": "Turn-on selection entity",
+              "turn_on_selection_entities": "Turn-on selection entities",
               "auto_on_transition": "Auto-on transition",
               "auto_off_transition": "Auto-off transition"
             },
@@ -810,7 +810,7 @@
               "auto_on_color_mode": "Optional. Whether automatic turn-ons apply a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
               "auto_on_color_temp": "Optional. White color temperature (Kelvin) for automatic turn-ons, applied to lights that support it.",
               "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it.",
-              "turn_on_selection_entity": "Optional. The select entity to set before this Virtual Scheduled Light turns on. The next step picks its fixed/fallback option and an optional option source entity.",
+              "turn_on_selection_entities": "Optional. The select entity to set before this Virtual Scheduled Light turns on. When several are chosen, the option goes to the first that offers it. The next step picks the fixed/fallback option and an optional option source entity.",
               "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
               "auto_off_transition": "Optional. Fade time for automatic turn-offs. A manual off is unaffected."
             }
@@ -873,8 +873,8 @@
           "turn_on_selection_option": "Fixed/fallback option"
         },
         "data_description": {
-          "turn_on_selection_source_entity": "Optional. At each turn-on, copy the current state of this input_select or a different select into the turn-on selection entity. The turn-on selection entity cannot be its own option source. If both entities offer options now, they must have at least one in common. Changes while the light is already on are not applied.",
-          "turn_on_selection_option": "Required. Choose from the turn-on selection entity's available options. Used directly when there is no option source entity, or as the fallback when the option source entity is unavailable, unknown, or not accepted by the turn-on selection entity."
+          "turn_on_selection_source_entity": "Optional. At each turn-on, copy the current state of this input_select or a different select into the first turn-on selection entity that offers it. A turn-on selection entity cannot be the option source. If the entities offer options now, they must have at least one in common. Changes while the light is already on are not applied.",
+          "turn_on_selection_option": "Required. Choose from the turn-on selection entities' available options. Used directly when there is no option source entity, or as the fallback when the option source entity is unavailable, unknown, or not offered by any turn-on selection entity."
         }
       },
       "light_selection": {
@@ -885,8 +885,8 @@
           "turn_on_selection_option": "Fixed/fallback option"
         },
         "data_description": {
-          "turn_on_selection_source_entity": "Optional. At each turn-on, copy the current state of this input_select or a different select into the turn-on selection entity. The turn-on selection entity cannot be its own option source. If both entities offer options now, they must have at least one in common. Changes while the light is already on are not applied.",
-          "turn_on_selection_option": "Required. Choose from the turn-on selection entity's available options. Used directly when there is no option source entity, or as the fallback when the option source entity is unavailable, unknown, or not accepted by the turn-on selection entity."
+          "turn_on_selection_source_entity": "Optional. At each turn-on, copy the current state of this input_select or a different select into the first turn-on selection entity that offers it. A turn-on selection entity cannot be the option source. If the entities offer options now, they must have at least one in common. Changes while the light is already on are not applied.",
+          "turn_on_selection_option": "Required. Choose from the turn-on selection entities' available options. Used directly when there is no option source entity, or as the fallback when the option source entity is unavailable, unknown, or not offered by any turn-on selection entity."
         }
       },
       "remote": {
@@ -1075,10 +1075,10 @@
       "auto_on_color_conflict": "Set only one of the auto-on color temperature and color, or use the Auto-on color mode field to choose which applies.",
       "effect_color_conflict": "Set only one of the effect color temperature and color, or use the Effect color mode field to choose which applies.",
       "warn_color_conflict": "Set only one of the warn color temperature and color, or use the Warn color mode field to choose which applies.",
-      "turn_on_selection_incomplete": "Choose a fixed/fallback option for the turn-on selection entity; to remove the turn-on selection instead, restart the form and clear the Turn-on selection entity field.",
-      "turn_on_selection_invalid_option": "That fixed/fallback option is not currently offered by the turn-on selection entity. Choose one of its available options.",
-      "turn_on_selection_source_same_as_entity": "The turn-on selection entity cannot also be its own option source. Choose a different input_select or select.",
-      "turn_on_selection_source_no_matching_options": "This option source entity and the turn-on selection entity do not currently offer any of the same options. Choose an option source entity with at least one matching option.",
+      "turn_on_selection_incomplete": "Choose a fixed/fallback option for the turn-on selection entities; to remove the turn-on selection instead, restart the form and clear the Turn-on selection entities field.",
+      "turn_on_selection_invalid_option": "That fixed/fallback option is not currently offered by any turn-on selection entity. Choose one of their available options.",
+      "turn_on_selection_source_same_as_entity": "A turn-on selection entity cannot also be the option source. Choose a different input_select or select.",
+      "turn_on_selection_source_no_matching_options": "This option source entity and the turn-on selection entities do not currently offer any of the same options. Choose an option source entity with at least one matching option.",
       "effect_color_requires_brightness": "An effect color needs an effect brightness above 0 (a blink fully off can't show a color).",
       "effect_color_requires_duration": "An effect color needs an enabled effect stage. Set an effect duration above 0 first.",
       "effect_brightness_requires_duration": "An effect brightness needs the effect stage enabled. Set an effect duration above 0, or leave the brightness at 0.",
@@ -1275,7 +1275,7 @@
               "auto_on_color_mode": "Auto-on color mode",
               "auto_on_color_temp": "Auto-on color temperature",
               "auto_on_rgb_color": "Auto-on color",
-              "turn_on_selection_entity": "Turn-on selection entity",
+              "turn_on_selection_entities": "Turn-on selection entities",
               "auto_on_transition": "Auto-on transition",
               "auto_off_transition": "Auto-off transition"
             },
@@ -1285,7 +1285,7 @@
               "auto_on_color_mode": "Optional. Whether automatic turn-ons apply a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
               "auto_on_color_temp": "Optional. White color temperature (Kelvin) for automatic turn-ons, applied to lights that support it.",
               "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it.",
-              "turn_on_selection_entity": "Optional. The select entity to set before this Virtual Scheduled Light turns on. The next step picks its fixed/fallback option and an optional option source entity.",
+              "turn_on_selection_entities": "Optional. The select entity to set before this Virtual Scheduled Light turns on. When several are chosen, the option goes to the first that offers it. The next step picks the fixed/fallback option and an optional option source entity.",
               "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
               "auto_off_transition": "Optional. Fade time for automatic turn-offs. A manual off is unaffected."
             }
@@ -1367,7 +1367,7 @@
               "auto_on_color_mode": "Auto-on color mode",
               "auto_on_color_temp": "Auto-on color temperature",
               "auto_on_rgb_color": "Auto-on color",
-              "turn_on_selection_entity": "Turn-on selection entity",
+              "turn_on_selection_entities": "Turn-on selection entities",
               "auto_on_transition": "Auto-on transition",
               "auto_off_transition": "Auto-off transition"
             },
@@ -1377,7 +1377,7 @@
               "auto_on_color_mode": "Optional. Whether automatic turn-ons apply a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
               "auto_on_color_temp": "Optional. White color temperature (Kelvin) for automatic turn-ons, applied to lights that support it.",
               "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it.",
-              "turn_on_selection_entity": "Optional. The select entity to set before this Virtual Scheduled Light turns on. The next step picks its fixed/fallback option and an optional option source entity.",
+              "turn_on_selection_entities": "Optional. The select entity to set before this Virtual Scheduled Light turns on. When several are chosen, the option goes to the first that offers it. The next step picks the fixed/fallback option and an optional option source entity.",
               "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
               "auto_off_transition": "Optional. Fade time for automatic turn-offs. A manual off is unaffected."
             }
@@ -1440,8 +1440,8 @@
           "turn_on_selection_option": "Fixed/fallback option"
         },
         "data_description": {
-          "turn_on_selection_source_entity": "Optional. At each turn-on, copy the current state of this input_select or a different select into the turn-on selection entity. The turn-on selection entity cannot be its own option source. If both entities offer options now, they must have at least one in common. Changes while the light is already on are not applied.",
-          "turn_on_selection_option": "Required. Choose from the turn-on selection entity's available options. Used directly when there is no option source entity, or as the fallback when the option source entity is unavailable, unknown, or not accepted by the turn-on selection entity."
+          "turn_on_selection_source_entity": "Optional. At each turn-on, copy the current state of this input_select or a different select into the first turn-on selection entity that offers it. A turn-on selection entity cannot be the option source. If the entities offer options now, they must have at least one in common. Changes while the light is already on are not applied.",
+          "turn_on_selection_option": "Required. Choose from the turn-on selection entities' available options. Used directly when there is no option source entity, or as the fallback when the option source entity is unavailable, unknown, or not offered by any turn-on selection entity."
         }
       },
       "occupancy": {
@@ -1631,7 +1631,7 @@
               "auto_on_color_mode": "Auto-on color mode",
               "auto_on_color_temp": "Auto-on color temperature",
               "auto_on_rgb_color": "Auto-on color",
-              "turn_on_selection_entity": "Turn-on selection entity",
+              "turn_on_selection_entities": "Turn-on selection entities",
               "auto_on_transition": "Auto-on transition",
               "auto_off_transition": "Auto-off transition"
             },
@@ -1641,7 +1641,7 @@
               "auto_on_color_mode": "Optional. Whether automatic turn-ons apply a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
               "auto_on_color_temp": "Optional. White color temperature (Kelvin) for automatic turn-ons, applied to lights that support it. Manual turn-ons keep their own color.",
               "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it. Manual turn-ons keep their own color.",
-              "turn_on_selection_entity": "Optional. The select entity to set before this virtual light turns on, such as a WLED preset, theme, mood, or mode select. The next step picks the required fixed/fallback option from its available options, plus an optional option source entity.",
+              "turn_on_selection_entities": "Optional. The select entity to set before this virtual light turns on, such as a WLED preset, theme, mood, or mode select. When several are chosen, such as a WLED strip's preset and playlist selects, the option goes to the first that offers it. The next step picks the required fixed/fallback option from their available options, plus an optional option source entity.",
               "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
               "auto_off_transition": "Optional. Fade time for automatic turn-offs (the timer finishing, going bright, schedule window end). A manual off is unaffected."
             }
@@ -1688,8 +1688,8 @@
           "turn_on_selection_option": "Fixed/fallback option"
         },
         "data_description": {
-          "turn_on_selection_source_entity": "Optional. At each turn-on, copy the current state of this input_select or a different select into the turn-on selection entity. The turn-on selection entity cannot be its own option source. If both entities offer options now, they must have at least one in common. Changes while the light is already on are not applied.",
-          "turn_on_selection_option": "Required. Choose from the turn-on selection entity's available options. Used directly when there is no option source entity, or as the fallback when the option source entity is unavailable, unknown, or not accepted by the turn-on selection entity."
+          "turn_on_selection_source_entity": "Optional. At each turn-on, copy the current state of this input_select or a different select into the first turn-on selection entity that offers it. A turn-on selection entity cannot be the option source. If the entities offer options now, they must have at least one in common. Changes while the light is already on are not applied.",
+          "turn_on_selection_option": "Required. Choose from the turn-on selection entities' available options. Used directly when there is no option source entity, or as the fallback when the option source entity is unavailable, unknown, or not offered by any turn-on selection entity."
         }
       },
       "confirm_wrapped_lights": {
@@ -1864,10 +1864,10 @@
       "auto_on_color_conflict": "Set only one of the auto-on color temperature and color, or use the Auto-on color mode field to choose which applies.",
       "effect_color_conflict": "Set only one of the effect color temperature and color, or use the Effect color mode field to choose which applies.",
       "warn_color_conflict": "Set only one of the warn color temperature and color, or use the Warn color mode field to choose which applies.",
-      "turn_on_selection_incomplete": "Choose a fixed/fallback option for the turn-on selection entity; to remove the turn-on selection instead, restart the form and clear the Turn-on selection entity field.",
-      "turn_on_selection_invalid_option": "That fixed/fallback option is not currently offered by the turn-on selection entity. Choose one of its available options.",
-      "turn_on_selection_source_same_as_entity": "The turn-on selection entity cannot also be its own option source. Choose a different input_select or select.",
-      "turn_on_selection_source_no_matching_options": "This option source entity and the turn-on selection entity do not currently offer any of the same options. Choose an option source entity with at least one matching option.",
+      "turn_on_selection_incomplete": "Choose a fixed/fallback option for the turn-on selection entities; to remove the turn-on selection instead, restart the form and clear the Turn-on selection entities field.",
+      "turn_on_selection_invalid_option": "That fixed/fallback option is not currently offered by any turn-on selection entity. Choose one of their available options.",
+      "turn_on_selection_source_same_as_entity": "A turn-on selection entity cannot also be the option source. Choose a different input_select or select.",
+      "turn_on_selection_source_no_matching_options": "This option source entity and the turn-on selection entities do not currently offer any of the same options. Choose an option source entity with at least one matching option.",
       "effect_color_requires_brightness": "An effect color needs an effect brightness above 0 (a blink fully off can't show a color).",
       "effect_color_requires_duration": "An effect color needs an enabled effect stage. Set an effect duration above 0 first.",
       "effect_brightness_requires_duration": "An effect brightness needs the effect stage enabled. Set an effect duration above 0, or leave the brightness at 0.",

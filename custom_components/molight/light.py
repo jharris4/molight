@@ -355,7 +355,7 @@ from .const import (
     CONF_STANDBY_BRIGHTNESS,
     CONF_STANDBY_COLOR_TEMP,
     CONF_STANDBY_RGB_COLOR,
-    CONF_TURN_ON_SELECTION_ENTITY,
+    CONF_TURN_ON_SELECTION_ENTITIES,
     CONF_TURN_ON_SELECTION_OPTION,
     CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
     CONF_WARN_BRIGHTNESS,
@@ -979,8 +979,8 @@ class _WaitingTurnOn:
     generation: int
     # Its brightness generation; None for a virtual turn-on.
     auto_brightness_generation: int | None
-    # Device of the select entity it called, whatever the settings are now.
-    device_id: str | None
+    # Devices of the select entities listed then, whatever the settings are now.
+    device_ids: frozenset[str]
 
 
 _MACHINE_STATES = frozenset(
@@ -1253,7 +1253,9 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         self._standby_color = _opt_color(
             cfg, CONF_STANDBY_COLOR_TEMP, CONF_STANDBY_RGB_COLOR
         )
-        self._turn_on_selection_entity = cfg.get(CONF_TURN_ON_SELECTION_ENTITY)
+        self._turn_on_selection_entities: list[str] = list(
+            cfg.get(CONF_TURN_ON_SELECTION_ENTITIES) or ()
+        )
         self._turn_on_selection_option = cfg.get(CONF_TURN_ON_SELECTION_OPTION)
         self._turn_on_selection_source_entity = cfg.get(
             CONF_TURN_ON_SELECTION_SOURCE_ENTITY
@@ -3285,7 +3287,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
 
         A preset that lights its device's light is reported by a push of the
         device's, under a context of its own. Each call speaks for the device
-        it was made on, also once the settings name another select entity.
+        it was made on, also once the settings name other select entities.
         A report that a user or another automation is named for is theirs.
         """
         if context.user_id is not None or (
@@ -3297,18 +3299,19 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         if member is None or member.device_id is None:
             return False
         return any(
-            waiting.device_id == member.device_id
+            member.device_id in waiting.device_ids
             for waiting in self._waiting_turn_ons.values()
         )
 
-    def _turn_on_select_device(self) -> str | None:
-        """Return the device of the active settings' select entity, if any."""
-        if not self._turn_on_selection_entity:
-            return None
-        registry_entry = er.async_get(self.hass).async_get(
-            self._turn_on_selection_entity
+    def _turn_on_select_devices(self) -> frozenset[str]:
+        """Return the devices of the active settings' select entities."""
+        registry = er.async_get(self.hass)
+        return frozenset(
+            registry_entry.device_id
+            for entity_id in self._turn_on_selection_entities
+            if (registry_entry := registry.async_get(entity_id)) is not None
+            and registry_entry.device_id is not None
         )
-        return registry_entry.device_id if registry_entry is not None else None
 
     def _all_lights_off(self) -> bool:
         """Return True when every real light is off (brightness 0 is off)."""
@@ -4341,7 +4344,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         if stands and (
             self._auto_on_brightness is not None
             or self._auto_on_color
-            or self._turn_on_selection_entity
+            or self._turn_on_selection_entities
         ):
             self.hass.async_create_task(self._auto_lights_on(force_selection=True))
 
@@ -5100,14 +5103,9 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
 
     def _selection_to_apply(self) -> str | None:
         """Return the selection option a turn-on is about to apply."""
-        if not self._turn_on_selection_entity or (
-            self._attr_is_on and not self._all_lights_off()
-        ):
+        if self._attr_is_on and not self._all_lights_off():
             return None
-        select_state = self.hass.states.get(self._turn_on_selection_entity)
-        if select_state is None or select_state.state == STATE_UNAVAILABLE:
-            return None
-        return self._resolve_turn_on_selection()[0]
+        return self._resolve_turn_on_selection()[1]
 
     def _member_looks(self) -> dict[str, _Look | None]:
         """Each readable real light's own look, None for one that is off.
@@ -5525,7 +5523,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             waiting = _WaitingTurnOn(
                 generation,
                 None if virtual else auto_brightness_generation,
-                self._turn_on_select_device(),
+                self._turn_on_select_devices(),
             )
             self._waiting_turn_ons[context.id] = waiting
             # Reported on, at the brightness asked for, while the select call
@@ -5744,23 +5742,26 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
 
     async def _apply_turn_on_selection(self, context: Context) -> None:
         """Apply the configured select option before a turn-on or a re-send."""
-        # The settings may name another select entity by the time it answers.
-        select_entity = self._turn_on_selection_entity
-        if not select_entity:
+        listed = self._turn_on_selection_entities
+        if not listed:
             return
-        select_state = self.hass.states.get(select_entity)
-        if select_state is None or select_state.state == STATE_UNAVAILABLE:
+        names = ", ".join(listed)
+        if not self._usable_selection_entities():
             # HA only logs a call to such an entity, so it would otherwise be
             # recorded as applied. An unknown one (no current option) accepts it.
-            state = "missing" if select_state is None else select_state.state
+            found = ", ".join(
+                f"{entity_id} is {'missing' if state is None else state.state}"
+                for entity_id in listed
+                for state in [self.hass.states.get(entity_id)]
+            )
             _LOGGER.log(
-                self._selection_log_level(select_entity, state),
-                "Turn-on selection entity %s is %s; turning on the lights without it",
-                select_entity,
-                state,
+                self._selection_log_level(names, found),
+                "Turn-on selection %s %s; turning on the lights without it",
+                "entity" if len(listed) == 1 else "entities",
+                found,
             )
             return
-        option, source = self._resolve_turn_on_selection()
+        select_entity, option, source = self._resolve_turn_on_selection()
         if option is None:
             parts = []
             if self._turn_on_selection_source_entity:
@@ -5772,13 +5773,13 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                     f"the fixed/fallback option {self._turn_on_selection_option!r}"
                 )
             _LOGGER.log(
-                self._selection_log_level(select_entity, "unresolved"),
+                self._selection_log_level(names, "unresolved"),
                 "Unable to resolve a turn-on selection option for %s: %s; "
                 "turning on the lights without one",
-                select_entity,
+                names,
                 (
                     " and ".join(parts)
-                    + " yielded no option the turn-on selection entity currently"
+                    + " yielded no option a turn-on selection entity currently"
                     " offers"
                 )
                 if parts
@@ -5813,19 +5814,37 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         else:
             self._last_turn_on_selection_option = option
             self._last_turn_on_selection_source = source
+            _LOGGER.debug(
+                "Turn-on selection option %r applied using %s", option, select_entity
+            )
             if self._selection_warned is not None:
                 self._selection_warned = None
                 _LOGGER.info("Turn-on selection using %s applied again", select_entity)
 
-    def _selection_log_level(self, select_entity: str, reason: str) -> int:
+    def _selection_log_level(self, select_entities: str, reason: str) -> int:
         """Return the level for a skipped selection: warn once, then debug."""
-        warned = (select_entity, reason)
+        warned = (select_entities, reason)
         level = logging.DEBUG if warned == self._selection_warned else logging.WARNING
         self._selection_warned = warned
         return level
 
-    def _resolve_turn_on_selection(self) -> tuple[str | None, str | None]:
-        """Resolve the option source entity's state, else the fixed/fallback option."""
+    def _usable_selection_entities(self) -> list[tuple[str, Any]]:
+        """Return each listed select entity that can take a call, with its options."""
+        return [
+            (entity_id, state.attributes.get(ATTR_OPTIONS))
+            for entity_id in self._turn_on_selection_entities
+            if (state := self.hass.states.get(entity_id)) is not None
+            and state.state != STATE_UNAVAILABLE
+        ]
+
+    def _resolve_turn_on_selection(
+        self,
+    ) -> tuple[str | None, str | None, str | None]:
+        """Resolve the select entity, the option and where the option came from.
+
+        The option source entity's state is tried first, then the fixed/fallback
+        option; each goes to the first listed entity that offers it.
+        """
         candidates: list[tuple[str, str]] = []
         if self._turn_on_selection_source_entity:
             source_state = self.hass.states.get(self._turn_on_selection_source_entity)
@@ -5840,18 +5859,20 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         if self._turn_on_selection_option:
             candidates.append((self._turn_on_selection_option, "fixed"))
 
-        select_state = self.hass.states.get(self._turn_on_selection_entity)
-        select_options = (
-            select_state.attributes.get(ATTR_OPTIONS)
-            if select_state is not None
-            else None
-        )
+        usable = self._usable_selection_entities()
         for option, source in candidates:
-            if not isinstance(select_options, (list, tuple)):
-                return option, source
-            if (matched := match_option(option, select_options)) is not None:
-                return matched, source
-        return None, None
+            for entity_id, options in usable:
+                if (
+                    isinstance(options, (list, tuple))
+                    and (matched := match_option(option, options)) is not None
+                ):
+                    return entity_id, matched, source
+        if candidates:
+            # Options that can't be read: the call itself checks the option.
+            for entity_id, options in usable:
+                if not isinstance(options, (list, tuple)):
+                    return entity_id, *candidates[0]
+        return None, None, None
 
     # ------------------------------------------------------------------
     # Extra state attributes

@@ -37,10 +37,11 @@ from .const import (
     CONF_TARGET_LIGHTS,
     CONF_TRIGGER_SENSORS,
     CONF_TURN_OFF_TIMEOUT,
-    CONF_TURN_ON_SELECTION_ENTITY,
+    CONF_TURN_ON_SELECTION_ENTITIES,
     CONF_TURN_ON_SELECTION_OPTION,
     CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
     CONF_WARN_DURATION,
+    CONFIG_ENTRY_MINOR_VERSION,
     CONFIG_ENTRY_VERSION,
     DATA_AUTO_OFF_ENABLED,
     DATA_AUTO_OFF_KEPT,
@@ -107,11 +108,11 @@ _ENTITY_ID_KEYS = (
     *_REFERENCE_KEYS,
     CONF_OCCUPANCY_SOURCE,
     CONF_ILLUMINANCE_SOURCE,
-    CONF_TURN_ON_SELECTION_ENTITY,
     CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
 )
 _ENTITY_ID_LIST_KEYS = (
     *_REFERENCE_LIST_KEYS,
+    CONF_TURN_ON_SELECTION_ENTITIES,
     *(key for single, double, _ in REMOTE_ACTION_FIELDS for key in (single, double)),
 )
 # How long an entity may take to report under its new entity ID (seconds).
@@ -332,6 +333,8 @@ def _remap_settings(
     return remapped
 
 
+# The version 2 key of the one select entity that version 2.2 made a list.
+_TURN_ON_SELECTION_ENTITY = "turn_on_selection_entity"
 # Entry version 2 renamed these settings keys after their field labels, in every
 # settings set and in data and options alike.
 _RENAMED_KEYS = {
@@ -346,7 +349,7 @@ _RENAMED_KEYS = {
     "door_entity": CONF_DOOR_SENSOR,
     "clear_on_unavailable_timeout": CONF_CLEAR_AFTER_UNAVAILABLE_TIMEOUT,
     "dim_step": CONF_BRIGHTNESS_STEP,
-    "turn_on_select_entity": CONF_TURN_ON_SELECTION_ENTITY,
+    "turn_on_select_entity": _TURN_ON_SELECTION_ENTITY,
     "turn_on_select_option": CONF_TURN_ON_SELECTION_OPTION,
     "turn_on_select_source_entity": CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
 }
@@ -365,19 +368,28 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Bring an entry saved by an earlier release up to the current version."""
     if entry.version > CONFIG_ENTRY_VERSION:
         return False  # saved by a later release, under keys unknown here
+    steps: list[Callable[[Mapping[str, Any]], dict[str, Any]]] = []
     if entry.version < CONFIG_ENTRY_VERSION:
         keys = _RENAMED_KEYS | _RENAMED_SOURCE_KEYS.get(
             entry.data[CONF_ENTITY_TYPE], {}
         )
-
-        def _rename(cfg: Mapping[str, Any]) -> dict[str, Any]:
-            return _rename_settings(cfg, keys)
-
+        steps.append(lambda cfg: _rename_settings(cfg, keys))
+    if (entry.version, entry.minor_version) < (
+        CONFIG_ENTRY_VERSION,
+        CONFIG_ENTRY_MINOR_VERSION,
+    ):
+        steps.append(_list_turn_on_selection_entities)
+    data, options = entry.data, entry.options
+    for step in steps:
+        data = _in_each_settings_set(data, step)
+        options = _in_each_settings_set(options, step)
+    if steps:
         hass.config_entries.async_update_entry(
             entry,
-            data=_in_each_settings_set(entry.data, _rename),
-            options=_in_each_settings_set(entry.options, _rename),
+            data=data,
+            options=options,
             version=CONFIG_ENTRY_VERSION,
+            minor_version=CONFIG_ENTRY_MINOR_VERSION,
         )
     return True
 
@@ -390,6 +402,14 @@ def _rename_settings(cfg: Mapping[str, Any], keys: Mapping[str, str]) -> dict[st
         if isinstance(mode, str) and mode in modes:
             renamed[key] = modes[mode]
     return renamed
+
+
+def _list_turn_on_selection_entities(cfg: Mapping[str, Any]) -> dict[str, Any]:
+    """Return cfg with its one turn-on selection entity as a list, under the new key."""
+    listed = dict(cfg)
+    if entity_id := listed.pop(_TURN_ON_SELECTION_ENTITY, None):
+        listed[CONF_TURN_ON_SELECTION_ENTITIES] = [entity_id]
+    return listed
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
