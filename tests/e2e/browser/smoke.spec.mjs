@@ -259,13 +259,15 @@ async function sectionPanel(page, title) {
   return panel;
 }
 
-async function pickEntity(page, scope, label, entityName) {
+async function pickEntity(page, scope, label, entityName, { dispatch = false } = {}) {
   const picker = scope.locator("ha-selector-entity").filter({ hasText: label }).first();
   await expect(picker).toBeVisible();
   await picker.scrollIntoViewIfNeeded();
   // Multi-entity pickers list chosen entities first and an empty row last.
   await pickerRows(picker).last().click();
-  await visibleText(page, entityName).click();
+  const row = visibleText(page, entityName);
+  // A row far down the list can sit below the viewport, where a click never lands.
+  await (dispatch ? row.dispatchEvent("click") : row.click());
 }
 
 async function finishCreated(page, name) {
@@ -507,7 +509,7 @@ test("add a turn-off trigger by hand, and it fires", async ({ page }) => {
   await startCreate(page, "Virtual Light");
   await expectFlowTitle(page, "Virtual Light");
   await page.getByRole("textbox", { name: /^Name/ }).fill("Browser Triggers");
-  await pickEntity(page, page, "Lights to control", "E2E Timer Target");
+  await pickEntity(page, page, "Lights to control", "E2E Timer Target", { dispatch: true });
   await expect(visibleText(page, "Turn-on triggers")).toBeVisible();
   await expect(visibleText(page, "Turn-off triggers")).toBeVisible();
   await addStateTrigger(page, triggerEditor(page, 1), "E2E Door");
