@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Turn-on and turn-off triggers** on a light, built in Home Assistant's trigger
+  editor: a turn-on trigger is gated like the door, a turn-off trigger is a manual off.
+
 ## [2.1.0] - 2026-12-08
 
 ### Added

@@ -26,6 +26,7 @@ The examples build on each other:
 12. [Back porch light with standby](#example-12-back-porch-light-with-standby-virtual-scheduled-light): a dim glow all night that brightens on motion
 13. [Open-plan kitchen](#example-13-open-plan-kitchen-virtual-combined-occupancy-sensor): two motion sensors and an mmWave sensor merged into one occupancy signal
 14. [TV hold](#example-14-tv-hold-template-helper-as-a-keep-on-entity): a media player keeps the lights on through a Home Assistant Template helper
+15. [Porch light and the back door lock](#example-15-porch-light-and-the-back-door-lock-turn-on-and-turn-off-triggers): a lock turns the light on and off through Home Assistant triggers
 
 See [REFERENCE.md](REFERENCE.md) for the full field reference.
 
@@ -501,6 +502,32 @@ Keep-on entities:  binary_sensor.tv_playing
 While the TV plays, the timer and every other automatic turn-off are suspended; a manual off still works. When the TV stops, the hold releases: if the PIR still sees someone the light stays on as usual, and otherwise a fresh timer starts, so the lights go out five minutes after the film ends if nobody moves.
 
 The same shape covers a numeric reading: a **Threshold** helper over `sensor.bathroom_humidity` with an upper limit and a hysteresis gives a binary sensor that is `on` while the shower is running, and it goes in the same field.
+
+---
+
+### Example 15: Porch light and the back door lock (turn-on and turn-off triggers)
+
+Unlock the back door at night → porch light on; lock it → off. Motion on the porch still lights it while the door is locked. A lock is not a door sensor, but Home Assistant can trigger on it, and a light takes those triggers directly. The night schedule and the porch's occupancy sensor are set up like Example 6's.
+
+**Virtual Light**
+
+```text
+Name:              Back Yard Porch               # → light.back_yard_porch
+Lights to control: light.back_yard_porch_real
+Turn-off timeout:  300
+Occupancy sensor:  binary_sensor.porch_occupancy
+Schedule sensor:   binary_sensor.night_window
+Schedule mode:     Gate and keep state           # motion and the lock light it at night only
+Turn-on triggers:  State, lock.back_door, To: Unlocked
+Turn-off triggers: State, lock.back_door, To: Locked
+```
+
+Each trigger field is Home Assistant's own trigger editor, as in an automation: choose **Add trigger**, pick the state trigger, then the entity and its **To** state.
+
+- Unlocking at night turns the light on exactly as motion would, at the auto-on brightness and color if set, and the 5-minute timer runs. During the day the schedule gate blocks it, as it blocks motion.
+- Locking turns the light off straight away, as a manual off does: whatever was holding it, and the visit still in progress on the porch does not turn it back on. The next visit does. Locking while the light is off does nothing.
+- A trigger acts when it fires and holds nothing: the door staying unlocked does not keep the light on past its timer.
+- **Bedtime off:** a turn-off trigger on an entity that turns `on` when everyone is in bed, in each downstairs light, turns them all off, held or not. A decorative light in **Follow** mode with no sensors of its own stays off until its next schedule window, so nobody walking down at 2am brings it back.
 
 ---
 
