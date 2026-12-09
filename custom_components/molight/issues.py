@@ -37,6 +37,8 @@ ISSUE_OCCUPANCY_SOURCE_CYCLE = "occupancy_source_cycle"
 ISSUE_SCHEDULE_SOURCE_CYCLE = "schedule_source_cycle"
 ISSUE_SCHEDULE_WINDOW_NEVER_OPENS = "schedule_window_never_opens"
 ISSUE_SCHEDULED_LIGHT_NO_SCHEDULE = "scheduled_light_no_schedule"
+ISSUE_TURN_OFF_TRIGGER_NOT_ATTACHED = "turn_off_trigger_not_attached"
+ISSUE_TURN_ON_TRIGGER_NOT_ATTACHED = "turn_on_trigger_not_attached"
 
 
 @callback

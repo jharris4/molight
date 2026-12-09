@@ -18,7 +18,9 @@ from homeassistant.components.select import ATTR_OPTIONS
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import split_entity_id
 from homeassistant.data_entry_flow import section
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er, selector
+from homeassistant.helpers.trigger import async_validate_trigger_config
 from homeassistant.util import slugify
 
 from . import current_references
@@ -94,9 +96,11 @@ from .const import (
     CONF_TIME_WINDOWS,
     CONF_TRIGGER_SENSORS,
     CONF_TURN_OFF_TIMEOUT,
+    CONF_TURN_OFF_TRIGGERS,
     CONF_TURN_ON_SELECTION_ENTITIES,
     CONF_TURN_ON_SELECTION_OPTION,
     CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
+    CONF_TURN_ON_TRIGGERS,
     CONF_WARN_BRIGHTNESS,
     CONF_WARN_COLOR_TEMP,
     CONF_WARN_DURATION,
@@ -360,6 +364,8 @@ _LIGHT_SECTIONS: dict[str, tuple[str, ...]] = {
         CONF_DOOR_SENSOR,
         CONF_DOOR_MODE,
         CONF_KEEP_ON_ENTITIES,
+        CONF_TURN_ON_TRIGGERS,
+        CONF_TURN_OFF_TRIGGERS,
     ),
     SECTION_ADVANCED: (CONF_ENTITY_ID,),
 }
@@ -1387,6 +1393,27 @@ def _validate_light_settings(
     return errors
 
 
+async def _validate_triggers(
+    hass: HomeAssistant, settings: dict[str, Any], placeholders: dict[str, str]
+) -> dict[str, str]:
+    """Reject the first trigger that Home Assistant would not attach.
+
+    Its position in the field and Home Assistant's reason go into placeholders.
+    """
+    for key, error in (
+        (CONF_TURN_ON_TRIGGERS, "turn_on_trigger_invalid"),
+        (CONF_TURN_OFF_TRIGGERS, "turn_off_trigger_invalid"),
+    ):
+        for position, trigger in enumerate(settings.get(key) or [], start=1):
+            try:
+                await async_validate_trigger_config(hass, [trigger])
+            except (vol.Invalid, HomeAssistantError) as err:
+                placeholders["position"] = str(position)
+                placeholders["reason"] = str(err)
+                return {"base": error}
+    return {}
+
+
 def _clean_optional_values(values: dict[str, Any]) -> dict[str, Any]:
     """Drop cleared optional form values before storing a settings mapping.
 
@@ -1583,6 +1610,8 @@ def _light_setting_fields(
                     "exclude_entities": list(keep_on_exclusions),
                 }
             ),
+            vol.Optional(CONF_TURN_ON_TRIGGERS): selector.TriggerSelector(),
+            vol.Optional(CONF_TURN_OFF_TRIGGERS): selector.TriggerSelector(),
         }
     )
 
@@ -2215,6 +2244,7 @@ class _ScheduledLightSettingsSteps:
     ) -> config_entries.FlowResult:
         """Show or process one settings set's form."""
         errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {}
         previous = self._scheduled_light_previous(settings_set)
         if user_input is not None:
             flat = _current_entity_ids(self.hass, _flatten_light(user_input))
@@ -2232,6 +2262,8 @@ class _ScheduledLightSettingsSteps:
                 )
             )
             if not errors:
+                errors = await _validate_triggers(self.hass, flat, placeholders)
+            if not errors:
                 _carry_turn_on_selection(flat, previous)
                 if flat.get(CONF_TURN_ON_SELECTION_ENTITIES):
                     self._scheduled_light_settings[settings_set] = (
@@ -2246,7 +2278,7 @@ class _ScheduledLightSettingsSteps:
                 )
                 return await self._scheduled_light_next(settings_set)
         return self._show_scheduled_light_settings_set_form(
-            settings_set, user_input, errors
+            settings_set, user_input, errors, placeholders
         )
 
     def _show_scheduled_light_settings_set_form(
@@ -2254,6 +2286,7 @@ class _ScheduledLightSettingsSteps:
         settings_set: str,
         user_input: dict[str, Any] | None,
         errors: dict[str, str],
+        placeholders: dict[str, str] | None = None,
     ) -> config_entries.FlowResult:
         """Render one settings set's form: the input, else its settings so far."""
         previous = self._scheduled_light_previous(settings_set)
@@ -2280,6 +2313,7 @@ class _ScheduledLightSettingsSteps:
                 user_input or _nest_light(previous or _NEW_LIGHT_PREFILL),
             ),
             errors=errors,
+            description_placeholders=placeholders,
         )
 
     async def async_step_scheduled_light_outside(
@@ -3107,6 +3141,8 @@ class MoLightConfigFlow(
             ):
                 errors["base"] = "schedule_sensor_not_schedule"
             if not errors:
+                errors = await _validate_triggers(self.hass, flat, placeholders)
+            if not errors:
                 if flat.get(CONF_TURN_ON_SELECTION_ENTITIES):
                     self._light_pending = {"kind": "discovery", "flat": flat}
                     return await self.async_step_light_selection()
@@ -3257,6 +3293,7 @@ class MoLightConfigFlow(
                 CONF_MAINTAIN_OCCUPANCY_SENSOR,
                 CONF_ILLUMINANCE_SENSOR,
                 CONF_DOOR_SENSOR,
+                CONF_TURN_ON_TRIGGERS,
             )
         }
         return {
@@ -4024,6 +4061,7 @@ class MoLightConfigFlow(
         occupancy sensor (enforced here and in the options flow).
         """
         errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {}
 
         if user_input is not None:
             flat = _current_entity_ids(self.hass, _flatten_light(user_input))
@@ -4057,6 +4095,8 @@ class MoLightConfigFlow(
             ):
                 errors["base"] = "schedule_sensor_not_schedule"
             if not errors:
+                errors = await _validate_triggers(self.hass, flat, placeholders)
+            if not errors:
                 errors.update(self._new_light_errors(flat))
             if not errors:
                 if flat.get(CONF_TURN_ON_SELECTION_ENTITIES):
@@ -4078,11 +4118,14 @@ class MoLightConfigFlow(
                     return result
 
         return self._show_light_form(
-            user_input or self._prefill or _NEW_LIGHT_PREFILL, errors
+            user_input or self._prefill or _NEW_LIGHT_PREFILL, errors, placeholders
         )
 
     def _show_light_form(
-        self, prefill: dict[str, Any], errors: dict[str, str]
+        self,
+        prefill: dict[str, Any],
+        errors: dict[str, str],
+        placeholders: dict[str, str] | None = None,
     ) -> config_entries.FlowResult:
         """Render the regular Virtual Light form, prefilled with `prefill`."""
         schema = vol.Schema(
@@ -4102,6 +4145,7 @@ class MoLightConfigFlow(
             step_id="light",
             data_schema=self.add_suggested_values_to_schema(schema, prefill),
             errors=errors,
+            description_placeholders=placeholders,
         )
 
     async def async_step_light_selection(
@@ -4784,6 +4828,7 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
     ) -> config_entries.FlowResult:
         """Edit a regular Virtual Light's settings."""
         errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {}
 
         if user_input is not None:
             flat = _current_entity_ids(self.hass, _flatten_light(user_input))
@@ -4829,15 +4874,20 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
             ):
                 errors["base"] = "schedule_sensor_not_schedule"
             if not errors:
+                errors = await _validate_triggers(self.hass, flat, placeholders)
+            if not errors:
                 if flat.get(CONF_TURN_ON_SELECTION_ENTITIES):
                     self._light_pending = {"flat": flat}
                     return await self.async_step_light_selection()
                 _validate_turn_on_selection(self.hass, flat)
                 return self._finish(_clean_optional_values(flat))
-        return self._show_light_form(user_input, errors)
+        return self._show_light_form(user_input, errors, placeholders)
 
     def _show_light_form(
-        self, values: dict[str, Any] | None, errors: dict[str, str]
+        self,
+        values: dict[str, Any] | None,
+        errors: dict[str, str],
+        placeholders: dict[str, str] | None = None,
     ) -> config_entries.FlowResult:
         """Render the light's options form: the input, else the entry settings."""
         cfg = self._cfg
@@ -4886,6 +4936,7 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
                 schema, values or _nest_light(cfg)
             ),
             errors=errors,
+            description_placeholders=placeholders,
         )
 
     async def async_step_light_selection(

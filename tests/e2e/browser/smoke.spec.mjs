@@ -443,3 +443,87 @@ test("set and clear a standby brightness and color", async ({ page }) => {
   await page.getByRole("button", { name: "Close", exact: true }).filter({ visible: true }).last().click();
   await expect(visibleText(page, "Inside-schedule settings")).toBeHidden();
 });
+
+async function callService(page, domain, service, data) {
+  const status = await page.evaluate(
+    async ([path, body]) => {
+      const tokens = JSON.parse(localStorage.getItem("hassTokens"));
+      const response = await fetch(path, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${tokens.access_token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      return response.status;
+    },
+    [`/api/services/${domain}/${service}`, data],
+  );
+  expect(status).toBe(200);
+}
+
+// Home Assistant's own trigger editor, one per field: turn-on first, then turn-off.
+function triggerEditor(page, index) {
+  return page.locator("ha-selector-trigger").nth(index);
+}
+
+async function addStateTrigger(page, editor, entityName) {
+  await editor.scrollIntoViewIfNeeded();
+  await editor.getByRole("button", { name: "Add trigger" }).click();
+  await expect(visibleText(page, "Add trigger")).toBeVisible();
+  // The dialog opens with its search field focused; on the 2026.1 frontend
+  // that field has no accessible name to find it by.
+  await page.keyboard.type("state");
+  // Named "State" on 2026.1 and "State changed" on 2026.12, with one description.
+  // The 2026.1 results are rows that Playwright reads as inert and that move
+  // while the search settles, so the click is dispatched on the row itself.
+  await page
+    .getByText(/the state of an entity \(or attribute\) changes/i)
+    .filter({ visible: true })
+    .last()
+    .dispatchEvent("click");
+  // The numeric state trigger has no To field.
+  await expect(editor).toContainText("To (optional)");
+  const entity = editor.locator("ha-selector-entity").first();
+  await expect(entity).toBeVisible();
+  await pickerRows(entity).last().click();
+  await visibleText(page, entityName).click();
+}
+
+async function expectTurnedOffByDoor(page, entityId, doorState) {
+  await callService(page, "light", "turn_on", { entity_id: entityId });
+  await expect.poll(async () => (await entityState(page, entityId)).state).toBe("on");
+  await callService(page, "molight_testbed", "set_state", {
+    entity_id: "binary_sensor.e2e_door",
+    state: doorState,
+    attributes: {},
+  });
+  await expect.poll(async () => (await entityState(page, entityId)).state).toBe("off");
+}
+
+test("add a turn-off trigger by hand, and it fires", async ({ page }) => {
+  await login(page);
+  await startCreate(page, "Virtual Light");
+  await expectFlowTitle(page, "Virtual Light");
+  await page.getByRole("textbox", { name: /^Name/ }).fill("Browser Triggers");
+  await pickEntity(page, page, "Lights to control", "E2E Timer Target");
+  await expect(visibleText(page, "Turn-on triggers")).toBeVisible();
+  await expect(visibleText(page, "Turn-off triggers")).toBeVisible();
+  await addStateTrigger(page, triggerEditor(page, 1), "E2E Door");
+  await submit(page);
+  // Discovery above wrapped E2E Timer Target, so the pick is that virtual light.
+  await expectFlowTitle(page, "Wrapped virtual lights");
+  await submit(page);
+  await finishCreated(page, "Browser Triggers");
+  await expectTurnedOffByDoor(page, "light.browser_triggers", "on");
+
+  // The options form shows the stored trigger, and saving it keeps it.
+  const card = await entryCard(page, "Browser Triggers");
+  await card.getByRole("button", { name: /configure/i }).click();
+  await expectFlowTitle(page, "Virtual Light");
+  await expect(triggerEditor(page, 1)).toContainText("E2E Door");
+  await expect(triggerEditor(page, 0)).not.toContainText("E2E Door");
+  await saveOptions(page);
+  await expectTurnedOffByDoor(page, "light.browser_triggers", "off");
+});

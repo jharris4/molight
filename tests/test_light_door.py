@@ -1,7 +1,7 @@
 """Door-sensor tests for virtual lights.
 
-A configured door sensor drives the light directly. Opening the door is a
-turn-on trigger, gated by illuminance/a gate-mode schedule exactly like
+A configured door sensor drives the light directly. Opening the door turns
+the light on, gated by illuminance/a gate-mode schedule exactly like
 occupancy. door_mode then decides what the door state does afterwards:
 
   On open:      opening lights the room with the turn-off timer; the door is

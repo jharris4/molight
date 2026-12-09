@@ -112,9 +112,11 @@ from custom_components.molight.const import (
     CONF_TIME_WINDOWS,
     CONF_TRIGGER_SENSORS,
     CONF_TURN_OFF_TIMEOUT,
+    CONF_TURN_OFF_TRIGGERS,
     CONF_TURN_ON_SELECTION_ENTITIES,
     CONF_TURN_ON_SELECTION_OPTION,
     CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
+    CONF_TURN_ON_TRIGGERS,
     CONF_WARN_BRIGHTNESS,
     CONF_WARN_COLOR_TEMP,
     CONF_WARN_DURATION,
@@ -11866,3 +11868,332 @@ async def test_convert_to_scheduled_strips_the_match_choice(
     assert CONF_MATCH_SCHEDULE_AFTER_RESTART not in cfg
     assert CONF_MATCH_SCHEDULE_AFTER_RESTART not in cfg[CONF_INSIDE_SCHEDULE_SETTINGS]
     assert CONF_MATCH_SCHEDULE_AFTER_RESTART not in cfg[CONF_OUTSIDE_SCHEDULE_SETTINGS]
+
+
+# ---------------------------------------------------------------------------
+# Turn-on and turn-off triggers
+# ---------------------------------------------------------------------------
+
+# As the frontend's trigger editor submits them, and as the selector stores them.
+_SUBMITTED_ON = [
+    {"trigger": "state", "entity_id": ["lock.back_door"], "to": "unlocked"}
+]
+_SUBMITTED_OFF = [{"trigger": "state", "entity_id": ["lock.back_door"], "to": "locked"}]
+_STORED_ON = [{"platform": "state", "entity_id": ["lock.back_door"], "to": "unlocked"}]
+_STORED_OFF = [{"platform": "state", "entity_id": ["lock.back_door"], "to": "locked"}]
+_TRIGGER_FIELDS = {
+    CONF_TURN_ON_TRIGGERS: _SUBMITTED_ON,
+    CONF_TURN_OFF_TRIGGERS: _SUBMITTED_OFF,
+}
+# The selector takes it, but the state trigger needs an entity.
+_REJECTED_TRIGGER = {"trigger": "state", "to": "locked"}
+
+
+@pytest.fixture
+async def trigger_platforms(hass: HomeAssistant) -> None:
+    """Load the integration that provides the state trigger, as a real start does."""
+    assert await async_setup_component(hass, "homeassistant", {})
+
+
+def _suggested_triggers(result: dict) -> dict:
+    """The triggers a light form prefills, by field."""
+    sensors = _suggested_values(result["data_schema"])[SECTION_SENSORS]
+    return {
+        key: sensors[key]
+        for key in (CONF_TURN_ON_TRIGGERS, CONF_TURN_OFF_TRIGGERS)
+        if key in sensors
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("trigger_platforms")
+async def test_light_triggers_round_trip_through_create_and_options(
+    hass: HomeAssistant,
+) -> None:
+    """Both fields sit in Sensors & triggers after the keep-on entities, are
+    stored as Home Assistant stores an automation's, prefill the options form,
+    and can be changed and cleared there."""
+    result = await _start_create(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_ENTITY_TYPE: ENTITY_TYPE_LIGHT}
+    )
+    sensors = next(
+        value.schema.schema
+        for marker, value in result["data_schema"].schema.items()
+        if str(marker) == SECTION_SENSORS
+    )
+    assert [str(marker) for marker in sensors][-3:] == [
+        CONF_KEEP_ON_ENTITIES,
+        CONF_TURN_ON_TRIGGERS,
+        CONF_TURN_OFF_TRIGGERS,
+    ]
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            **EMPTY_LIGHT_CREATE_SECTIONS,
+            CONF_NAME: "Porch",
+            CONF_LIGHTS: ["light.porch_real"],
+            CONF_TURN_OFF_TIMEOUT: 300,
+            SECTION_SENSORS: _TRIGGER_FIELDS,
+        },
+    )
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_TURN_ON_TRIGGERS] == _STORED_ON
+    assert result["data"][CONF_TURN_OFF_TRIGGERS] == _STORED_OFF
+    entry = result["result"]
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert _suggested_triggers(result) == {
+        CONF_TURN_ON_TRIGGERS: _STORED_ON,
+        CONF_TURN_OFF_TRIGGERS: _STORED_OFF,
+    }
+    # Saved as prefilled, the turn-off trigger stays; the turn-on one is cleared.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            **EMPTY_LIGHT_SECTIONS,
+            CONF_NAME: "Porch",
+            CONF_LIGHTS: ["light.porch_real"],
+            CONF_TURN_OFF_TIMEOUT: 300,
+            SECTION_SENSORS: {CONF_TURN_OFF_TRIGGERS: _STORED_OFF},
+        },
+    )
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    cfg = entry_settings(entry)
+    assert cfg[CONF_TURN_OFF_TRIGGERS] == _STORED_OFF
+    assert CONF_TURN_ON_TRIGGERS not in cfg
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("trigger_platforms")
+async def test_scheduled_light_stores_triggers_for_each_settings_set(
+    hass: HomeAssistant,
+) -> None:
+    """Each settings set has its own triggers, and its options form prefills them."""
+    await _setup_night_schedule(hass)
+    result = await _start_create(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULED_LIGHT}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_NAME: "Hallway",
+            CONF_LIGHTS: ["light.hallway_real"],
+            CONF_SCHEDULE_SENSOR: "binary_sensor.night_schedule",
+            SECTION_ADVANCED: {},
+        },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            **EMPTY_LIGHT_SECTIONS,
+            CONF_TURN_OFF_TIMEOUT: 300,
+            SECTION_SENSORS: {CONF_TURN_ON_TRIGGERS: _SUBMITTED_ON},
+        },
+    )
+    assert result["step_id"] == "scheduled_light_inside"
+    # The inside form starts from the outside settings, triggers included.
+    assert _suggested_triggers(result) == {CONF_TURN_ON_TRIGGERS: _STORED_ON}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            **EMPTY_INSIDE_LIGHT_SECTIONS,
+            CONF_TURN_OFF_TIMEOUT: 300,
+            SECTION_SENSORS: {CONF_TURN_OFF_TRIGGERS: _SUBMITTED_OFF},
+        },
+    )
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    outside = result["data"][CONF_OUTSIDE_SCHEDULE_SETTINGS]
+    inside = result["data"][CONF_INSIDE_SCHEDULE_SETTINGS]
+    assert outside[CONF_TURN_ON_TRIGGERS] == _STORED_ON
+    assert CONF_TURN_OFF_TRIGGERS not in outside
+    assert inside[CONF_TURN_OFF_TRIGGERS] == _STORED_OFF
+    assert CONF_TURN_ON_TRIGGERS not in inside
+    entry = result["result"]
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_NAME: "Hallway",
+            CONF_LIGHTS: ["light.hallway_real"],
+            CONF_SCHEDULE_SENSOR: "binary_sensor.night_schedule",
+            CONF_SCHEDULE_END_ACTION: SCHEDULE_END_ACTION_KEEP,
+        },
+    )
+    assert result["step_id"] == "scheduled_light_outside"
+    assert _suggested_triggers(result) == {CONF_TURN_ON_TRIGGERS: _STORED_ON}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            **EMPTY_LIGHT_SECTIONS,
+            CONF_TURN_OFF_TIMEOUT: 300,
+            SECTION_SENSORS: {CONF_TURN_ON_TRIGGERS: _STORED_ON},
+        },
+    )
+    assert result["step_id"] == "scheduled_light_inside"
+    assert _suggested_triggers(result) == {CONF_TURN_OFF_TRIGGERS: _STORED_OFF}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            **EMPTY_INSIDE_LIGHT_SECTIONS,
+            CONF_TURN_OFF_TIMEOUT: 300,
+            SECTION_SENSORS: {CONF_TURN_OFF_TRIGGERS: _STORED_OFF},
+        },
+    )
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    cfg = entry_settings(entry)
+    assert cfg[CONF_OUTSIDE_SCHEDULE_SETTINGS][CONF_TURN_ON_TRIGGERS] == _STORED_ON
+    assert cfg[CONF_INSIDE_SCHEDULE_SETTINGS][CONF_TURN_OFF_TRIGGERS] == _STORED_OFF
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("trigger_platforms")
+async def test_discovered_lights_each_get_the_triggers(hass: HomeAssistant) -> None:
+    """The shared settings form of a discovery stores them on every pick."""
+    hass.states.async_set("light.desk", "off", {"friendly_name": "Desk Lamp"})
+    hass.states.async_set("light.shelf", "off", {"friendly_name": "Shelf Lamp"})
+    result = await _reach_discovery_select(hass, "discover_light")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_SELECTED_ENTITIES: ["light.desk", "light.shelf"]}
+    )
+    assert result["step_id"] == "discover_light_defaults"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            **EMPTY_LIGHT_SECTIONS,
+            CONF_TURN_OFF_TIMEOUT: 300,
+            SECTION_SENSORS: _TRIGGER_FIELDS,
+        },
+    )
+    assert result["type"] == FlowResultType.ABORT
+    await hass.async_block_till_done()
+
+    created = [
+        entry_settings(e)
+        for e in hass.config_entries.async_entries(DOMAIN)
+        if entry_settings(e).get(CONF_ENTITY_TYPE) == ENTITY_TYPE_LIGHT
+    ]
+    assert len(created) == 2
+    for cfg in created:
+        assert cfg[CONF_TURN_ON_TRIGGERS] == _STORED_ON
+        assert cfg[CONF_TURN_OFF_TRIGGERS] == _STORED_OFF
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("trigger_platforms")
+@pytest.mark.parametrize(
+    ("key", "error"),
+    [
+        (CONF_TURN_ON_TRIGGERS, "turn_on_trigger_invalid"),
+        (CONF_TURN_OFF_TRIGGERS, "turn_off_trigger_invalid"),
+    ],
+)
+@pytest.mark.parametrize(
+    "form",
+    ["create", "options", "discover", "scheduled_outside", "scheduled_inside"],
+)
+async def test_light_forms_reject_a_trigger_home_assistant_rejects(
+    hass: HomeAssistant, form: str, key: str, error: str
+) -> None:
+    """Each of the five light forms names the trigger's position and Home
+    Assistant's reason, and keeps what was entered."""
+    triggers = [_SUBMITTED_OFF[0], _REJECTED_TRIGGER]
+    sections = {**EMPTY_LIGHT_SECTIONS, SECTION_SENSORS: {key: triggers}}
+    flows = hass.config_entries.flow
+    if form == "create":
+        result = await _start_create(hass)
+        result = await flows.async_configure(
+            result["flow_id"], {CONF_ENTITY_TYPE: ENTITY_TYPE_LIGHT}
+        )
+        submission = {
+            **sections,
+            SECTION_ADVANCED: {},
+            CONF_NAME: "Porch",
+            CONF_LIGHTS: ["light.porch_real"],
+            CONF_TURN_OFF_TIMEOUT: 300,
+        }
+    elif form == "options":
+        hall = _light_entry("Hall", "hall")
+        await setup_entries(hass, hall)
+        flows = hass.config_entries.options
+        result = await flows.async_init(hall.entry_id)
+        submission = {
+            **sections,
+            CONF_NAME: "Hall",
+            CONF_LIGHTS: ["light.hall_real"],
+            CONF_TURN_OFF_TIMEOUT: 60,
+        }
+    elif form == "discover":
+        hass.states.async_set("light.desk", "off", {"friendly_name": "Desk Lamp"})
+        result = await _reach_discovery_select(hass, "discover_light")
+        result = await flows.async_configure(
+            result["flow_id"], {CONF_SELECTED_ENTITIES: ["light.desk"]}
+        )
+        submission = {**sections, CONF_TURN_OFF_TIMEOUT: 300}
+    else:
+        await _setup_night_schedule(hass)
+        result = await _start_create(hass)
+        result = await flows.async_configure(
+            result["flow_id"], {CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULED_LIGHT}
+        )
+        result = await flows.async_configure(
+            result["flow_id"],
+            {
+                CONF_NAME: "Hallway",
+                CONF_LIGHTS: ["light.hallway_real"],
+                CONF_SCHEDULE_SENSOR: "binary_sensor.night_schedule",
+                SECTION_ADVANCED: {},
+            },
+        )
+        submission = {**sections, CONF_TURN_OFF_TIMEOUT: 300}
+        if form == "scheduled_inside":
+            result = await flows.async_configure(
+                result["flow_id"], {**EMPTY_LIGHT_SECTIONS, CONF_TURN_OFF_TIMEOUT: 300}
+            )
+            submission[SECTION_STANDBY] = {}
+    step_id = result["step_id"]
+
+    result = await flows.async_configure(result["flow_id"], submission)
+
+    assert result["type"] == FlowResultType.FORM
+    assert result["step_id"] == step_id
+    assert result["errors"] == {"base": error}
+    assert result["description_placeholders"]["position"] == "2"
+    assert "entity_id" in result["description_placeholders"]["reason"]
+    kept = _suggested_values(result["data_schema"])[SECTION_SENSORS][key]
+    assert [trigger.get("to") for trigger in kept] == ["locked", "locked"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("trigger_platforms")
+async def test_convert_to_scheduled_keeps_turn_on_triggers_inside_only(
+    hass: HomeAssistant,
+) -> None:
+    """Outside its gate-mode window a turn-on trigger was blocked, so the outside
+    settings start without it, as without the sensors; the turn-off triggers,
+    which acted there too, stay in both."""
+    source = _light_entry(
+        "Kitchen",
+        "kitchen",
+        schedule_sensor="binary_sensor.night",
+        schedule_mode=SCHEDULE_MODE_GATE_TURN_OFF,
+        **{CONF_TURN_ON_TRIGGERS: _STORED_ON, CONF_TURN_OFF_TRIGGERS: _STORED_OFF},
+    )
+    hass.states.async_set("binary_sensor.night", "off")
+    await setup_entries(hass, source)
+
+    await _convert(hass, "convert_to_scheduled", "light.kitchen")
+    cfg = entry_settings(source)
+    inside = cfg[CONF_INSIDE_SCHEDULE_SETTINGS]
+    outside = cfg[CONF_OUTSIDE_SCHEDULE_SETTINGS]
+    assert inside[CONF_TURN_ON_TRIGGERS] == _STORED_ON
+    assert inside[CONF_TURN_OFF_TRIGGERS] == _STORED_OFF
+    assert CONF_TURN_ON_TRIGGERS not in outside
+    assert outside[CONF_TURN_OFF_TRIGGERS] == _STORED_OFF

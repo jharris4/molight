@@ -1,21 +1,33 @@
 """Diagnostics for a MoLight config entry.
 
 The download holds the entry's data and options, the state of every entity it created
-and of every entity it references, and which other MoLight entries reference it.
+and of every entity it references, those its triggers name included, and which other
+MoLight entries reference it.
 Home Assistant adds the integration's Repairs issues itself.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.core import valid_entity_id
 from homeassistant.helpers import entity_registry as er
 
 from . import referenced_entity_ids
-from .const import CONF_ENTITY_TYPE, DOMAIN
+from .const import (
+    CONF_ENTITY_TYPE,
+    CONF_INSIDE_SCHEDULE_SETTINGS,
+    CONF_OUTSIDE_SCHEDULE_SETTINGS,
+    CONF_TURN_OFF_TRIGGERS,
+    CONF_TURN_ON_TRIGGERS,
+    DOMAIN,
+)
 from .helpers import entry_settings
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
@@ -62,7 +74,9 @@ async def async_get_config_entry_diagnostics(
                     _summary(owners[entity_id]) if entity_id in owners else None
                 ),
             }
-            for entity_id in sorted(set(referenced_entity_ids(cfg)))
+            for entity_id in sorted(
+                {*referenced_entity_ids(cfg), *_trigger_entity_ids(cfg)}
+            )
         },
         "referenced_by": [
             _summary(other)
@@ -71,6 +85,36 @@ async def async_get_config_entry_diagnostics(
         ],
         "runtime": dict(hass.data.get(DOMAIN, {}).get(entry.entry_id, {})),
     }
+
+
+def _trigger_entity_ids(cfg: Mapping[str, Any]) -> Iterator[str]:
+    """Yield every entity ID that the stored triggers name, in both settings sets too.
+
+    Read from the triggers' `entity_id` keys, wherever a trigger keeps them; a
+    device trigger's entity registry ID is not one.
+    """
+
+    def _named(value: Any) -> Iterator[str]:
+        if isinstance(value, Mapping):
+            for key, inner in value.items():
+                if key != "entity_id":
+                    yield from _named(inner)
+                elif isinstance(inner, str):
+                    yield inner
+                elif isinstance(inner, list):
+                    yield from (item for item in inner if isinstance(item, str))
+        elif isinstance(value, list):
+            for inner in value:
+                yield from _named(inner)
+
+    for settings in (
+        cfg,
+        cfg.get(CONF_OUTSIDE_SCHEDULE_SETTINGS),
+        cfg.get(CONF_INSIDE_SCHEDULE_SETTINGS),
+    ):
+        if isinstance(settings, Mapping):
+            for key in (CONF_TURN_ON_TRIGGERS, CONF_TURN_OFF_TRIGGERS):
+                yield from filter(valid_entity_id, _named(settings.get(key)))
 
 
 def _summary(entry: ConfigEntry) -> dict[str, Any]:

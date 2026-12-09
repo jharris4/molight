@@ -258,7 +258,9 @@
               "match_schedule_after_restart": "Match the schedule after a restart",
               "door_sensor": "Door sensor",
               "door_mode": "Door mode",
-              "keep_on_entities": "Keep-on entities"
+              "keep_on_entities": "Keep-on entities",
+              "turn_on_triggers": "Turn-on triggers",
+              "turn_off_triggers": "Turn-off triggers"
             },
             "data_description": {
               "occupancy_sensor": "Optional. A Virtual Occupancy Sensor or Virtual Combined Occupancy Sensor: turns the lights on when the room is occupied and holds them until it clears.",
@@ -271,7 +273,9 @@
               "match_schedule_after_restart": "Follow mode only. A light found off inside its schedule window after a restart is turned on, and one found on outside the window is turned off, also over a manual change made before the restart; without it the light is left as found. Applies when an options edit reloads the light too. A turn-on or turn-off made while Home Assistant is starting always stands.",
               "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness and a gate-mode schedule window exactly like occupancy.",
               "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
-              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it."
+              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness and a gate-mode schedule window exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
             }
           },
           "behavior": {
@@ -295,7 +299,7 @@
               "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it. Manual turn-ons keep their own color.",
               "turn_on_selection_entities": "Optional. The select entity to set before this virtual light turns on, such as a WLED preset, theme, mood, or mode select. When several are chosen, such as a WLED strip's preset and playlist selects, the option goes to the first that offers it. The next step picks the required fixed/fallback option from their available options, plus an optional option source entity.",
               "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
-              "auto_off_transition": "Optional. Fade time for automatic turn-offs (the timer finishing, going bright, schedule window end). A manual off is unaffected."
+              "auto_off_transition": "Optional. Fade time for automatic turn-offs (the timer finishing, going bright, schedule window end) and for a turn-off trigger's off. Any other manual off is unaffected."
             }
           },
           "warning": {
@@ -554,7 +558,9 @@
               "match_schedule_after_restart": "Match the schedule after a restart",
               "door_sensor": "Door sensor",
               "door_mode": "Door mode",
-              "keep_on_entities": "Keep-on entities"
+              "keep_on_entities": "Keep-on entities",
+              "turn_on_triggers": "Turn-on triggers",
+              "turn_off_triggers": "Turn-off triggers"
             },
             "data_description": {
               "occupancy_sensor": "Optional. A Virtual Occupancy Sensor or Virtual Combined Occupancy Sensor: turns the lights on when the room is occupied and holds them until it clears.",
@@ -567,7 +573,9 @@
               "match_schedule_after_restart": "Follow mode only. A light found off inside its schedule window after a restart is turned on, and one found on outside the window is turned off, also over a manual change made before the restart; without it the light is left as found. Applies when an options edit reloads the light too. A turn-on or turn-off made while Home Assistant is starting always stands.",
               "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness and a gate-mode schedule window exactly like occupancy.",
               "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
-              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it."
+              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness and a gate-mode schedule window exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
             }
           },
           "behavior": {
@@ -591,7 +599,7 @@
               "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it. Manual turn-ons keep their own color.",
               "turn_on_selection_entities": "Optional. The select entity to set before this virtual light turns on, such as a WLED preset, theme, mood, or mode select. When several are chosen, such as a WLED strip's preset and playlist selects, the option goes to the first that offers it. The next step picks the required fixed/fallback option from their available options, plus an optional option source entity.",
               "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
-              "auto_off_transition": "Optional. Fade time for automatic turn-offs (the timer finishing, going bright, schedule window end). A manual off is unaffected."
+              "auto_off_transition": "Optional. Fade time for automatic turn-offs (the timer finishing, going bright, schedule window end) and for a turn-off trigger's off. Any other manual off is unaffected."
             }
           },
           "warning": {
@@ -686,7 +694,9 @@
               "illuminance_mode": "Illuminance mode",
               "door_sensor": "Door sensor",
               "door_mode": "Door mode",
-              "keep_on_entities": "Keep-on entities"
+              "keep_on_entities": "Keep-on entities",
+              "turn_on_triggers": "Turn-on triggers",
+              "turn_off_triggers": "Turn-off triggers"
             },
             "data_description": {
               "occupancy_sensor": "Optional. A Virtual Occupancy Sensor or Virtual Combined Occupancy Sensor: turns the lights on when the room is occupied and holds them until it clears.",
@@ -696,7 +706,9 @@
               "illuminance_mode": "Control: going bright also forces the lights off. Gate only: bright only stops an off light turning on; use it when the lux sensor can see these lights, which would otherwise oscillate.",
               "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness exactly like occupancy.",
               "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
-              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it."
+              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness and a gate-mode schedule window exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
             }
           },
           "behavior": {
@@ -720,7 +732,7 @@
               "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it.",
               "turn_on_selection_entities": "Optional. The select entity to set before this Virtual Scheduled Light turns on. When several are chosen, the option goes to the first that offers it. The next step picks the fixed/fallback option and an optional option source entity.",
               "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
-              "auto_off_transition": "Optional. Fade time for automatic turn-offs. A manual off is unaffected."
+              "auto_off_transition": "Optional. Fade time for automatic turn-offs and for a turn-off trigger's off. Any other manual off is unaffected."
             }
           },
           "warning": {
@@ -778,7 +790,9 @@
               "illuminance_mode": "Illuminance mode",
               "door_sensor": "Door sensor",
               "door_mode": "Door mode",
-              "keep_on_entities": "Keep-on entities"
+              "keep_on_entities": "Keep-on entities",
+              "turn_on_triggers": "Turn-on triggers",
+              "turn_off_triggers": "Turn-off triggers"
             },
             "data_description": {
               "occupancy_sensor": "Optional. A Virtual Occupancy Sensor or Virtual Combined Occupancy Sensor: turns the lights on when the room is occupied and holds them until it clears.",
@@ -788,7 +802,9 @@
               "illuminance_mode": "Control: going bright also forces the lights off. Gate only: bright only stops an off light turning on; use it when the lux sensor can see these lights, which would otherwise oscillate.",
               "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness exactly like occupancy.",
               "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
-              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it."
+              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness and a gate-mode schedule window exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
             }
           },
           "behavior": {
@@ -812,7 +828,7 @@
               "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it.",
               "turn_on_selection_entities": "Optional. The select entity to set before this Virtual Scheduled Light turns on. When several are chosen, the option goes to the first that offers it. The next step picks the fixed/fallback option and an optional option source entity.",
               "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
-              "auto_off_transition": "Optional. Fade time for automatic turn-offs. A manual off is unaffected."
+              "auto_off_transition": "Optional. Fade time for automatic turn-offs and for a turn-off trigger's off. Any other manual off is unaffected."
             }
           },
           "warning": {
@@ -1099,7 +1115,9 @@
       "light_shared": "A light can be controlled by one virtual light only, counting a light group as the lights it contains, and another virtual light already controls one of these. To control it from here as well, add that virtual light instead.",
       "light_group_virtual": "A light group here contains a virtual light. Through the group, that light turning itself off on its own timer would look like a person switching this light off. Add the group's lights directly instead.",
       "keep_on_entity_own": "A light cannot be kept on by itself, its own Auto-off switch, one of its lights, or a light or any group that includes it or shares one of its lights: each is on whenever this light is, so it would never turn off. Remove them from the keep-on entities.",
-      "keep_on_entity_never_on": "A keep-on entity holds only while its state is on. A media player, person, climate or other entity whose state is never on would never hold; use an on/off entity such as a switch, input boolean or binary sensor, or wrap it in a template binary sensor."
+      "keep_on_entity_never_on": "A keep-on entity holds only while its state is on. A media player, person, climate or other entity whose state is never on would never hold; use an on/off entity such as a switch, input boolean or binary sensor, or wrap it in a template binary sensor.",
+      "turn_on_trigger_invalid": "Home Assistant rejects turn-on trigger {position}: {reason}. Correct it in the trigger editor, or remove it.",
+      "turn_off_trigger_invalid": "Home Assistant rejects turn-off trigger {position}: {reason}. Correct it in the trigger editor, or remove it."
     },
     "abort": {
       "no_candidates": "No new entities were found. Everything eligible is already wrapped by a virtual entity (or is disabled).",
@@ -1253,7 +1271,9 @@
               "illuminance_mode": "Illuminance mode",
               "door_sensor": "Door sensor",
               "door_mode": "Door mode",
-              "keep_on_entities": "Keep-on entities"
+              "keep_on_entities": "Keep-on entities",
+              "turn_on_triggers": "Turn-on triggers",
+              "turn_off_triggers": "Turn-off triggers"
             },
             "data_description": {
               "occupancy_sensor": "Optional. A Virtual Occupancy Sensor or Virtual Combined Occupancy Sensor: turns the lights on when the room is occupied and holds them until it clears.",
@@ -1263,7 +1283,9 @@
               "illuminance_mode": "Control: going bright also forces the lights off. Gate only: bright only stops an off light turning on; use it when the lux sensor can see these lights, which would otherwise oscillate.",
               "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness exactly like occupancy.",
               "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
-              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it."
+              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness and a gate-mode schedule window exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
             }
           },
           "behavior": {
@@ -1287,7 +1309,7 @@
               "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it.",
               "turn_on_selection_entities": "Optional. The select entity to set before this Virtual Scheduled Light turns on. When several are chosen, the option goes to the first that offers it. The next step picks the fixed/fallback option and an optional option source entity.",
               "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
-              "auto_off_transition": "Optional. Fade time for automatic turn-offs. A manual off is unaffected."
+              "auto_off_transition": "Optional. Fade time for automatic turn-offs and for a turn-off trigger's off. Any other manual off is unaffected."
             }
           },
           "warning": {
@@ -1345,7 +1367,9 @@
               "illuminance_mode": "Illuminance mode",
               "door_sensor": "Door sensor",
               "door_mode": "Door mode",
-              "keep_on_entities": "Keep-on entities"
+              "keep_on_entities": "Keep-on entities",
+              "turn_on_triggers": "Turn-on triggers",
+              "turn_off_triggers": "Turn-off triggers"
             },
             "data_description": {
               "occupancy_sensor": "Optional. A Virtual Occupancy Sensor or Virtual Combined Occupancy Sensor: turns the lights on when the room is occupied and holds them until it clears.",
@@ -1355,7 +1379,9 @@
               "illuminance_mode": "Control: going bright also forces the lights off. Gate only: bright only stops an off light turning on; use it when the lux sensor can see these lights, which would otherwise oscillate.",
               "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness exactly like occupancy.",
               "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
-              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it."
+              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness and a gate-mode schedule window exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
             }
           },
           "behavior": {
@@ -1379,7 +1405,7 @@
               "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it.",
               "turn_on_selection_entities": "Optional. The select entity to set before this Virtual Scheduled Light turns on. When several are chosen, the option goes to the first that offers it. The next step picks the fixed/fallback option and an optional option source entity.",
               "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
-              "auto_off_transition": "Optional. Fade time for automatic turn-offs. A manual off is unaffected."
+              "auto_off_transition": "Optional. Fade time for automatic turn-offs and for a turn-off trigger's off. Any other manual off is unaffected."
             }
           },
           "warning": {
@@ -1606,7 +1632,9 @@
               "match_schedule_after_restart": "Match the schedule after a restart",
               "door_sensor": "Door sensor",
               "door_mode": "Door mode",
-              "keep_on_entities": "Keep-on entities"
+              "keep_on_entities": "Keep-on entities",
+              "turn_on_triggers": "Turn-on triggers",
+              "turn_off_triggers": "Turn-off triggers"
             },
             "data_description": {
               "occupancy_sensor": "Optional. A Virtual Occupancy Sensor or Virtual Combined Occupancy Sensor: turns the lights on when the room is occupied and holds them until it clears.",
@@ -1619,7 +1647,9 @@
               "match_schedule_after_restart": "Follow mode only. A light found off inside its schedule window after a restart is turned on, and one found on outside the window is turned off, also over a manual change made before the restart; without it the light is left as found. Applies when an options edit reloads the light too. A turn-on or turn-off made while Home Assistant is starting always stands.",
               "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness and a gate-mode schedule window exactly like occupancy.",
               "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
-              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it."
+              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness and a gate-mode schedule window exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
             }
           },
           "behavior": {
@@ -1643,7 +1673,7 @@
               "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it. Manual turn-ons keep their own color.",
               "turn_on_selection_entities": "Optional. The select entity to set before this virtual light turns on, such as a WLED preset, theme, mood, or mode select. When several are chosen, such as a WLED strip's preset and playlist selects, the option goes to the first that offers it. The next step picks the required fixed/fallback option from their available options, plus an optional option source entity.",
               "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
-              "auto_off_transition": "Optional. Fade time for automatic turn-offs (the timer finishing, going bright, schedule window end). A manual off is unaffected."
+              "auto_off_transition": "Optional. Fade time for automatic turn-offs (the timer finishing, going bright, schedule window end) and for a turn-off trigger's off. Any other manual off is unaffected."
             }
           },
           "warning": {
@@ -1883,6 +1913,8 @@
       "standby_color_conflict": "Set only one of the standby color temperature and color, or use the Standby color mode field to choose which applies.",
       "standby_color_requires_brightness": "A standby color needs a standby brightness, which is what turns standby on. Set a brightness, or set the Standby color mode field to None for no standby.",
       "keep_on_entity_never_on": "A keep-on entity holds only while its state is on. A media player, person, climate or other entity whose state is never on would never hold; use an on/off entity such as a switch, input boolean or binary sensor, or wrap it in a template binary sensor.",
+      "turn_on_trigger_invalid": "Home Assistant rejects turn-on trigger {position}: {reason}. Correct it in the trigger editor, or remove it.",
+      "turn_off_trigger_invalid": "Home Assistant rejects turn-off trigger {position}: {reason}. Correct it in the trigger editor, or remove it.",
       "combined_occupancy_timeout_too_long": "The longest occupancy timeout among these sensors exceeds the turn-off timeout of a virtual light that references this combined sensor. Raise that light's turn-off timeout first, or choose sensors with shorter occupancy timeouts."
     },
     "abort": {
@@ -1947,6 +1979,14 @@
     "scheduled_light_no_schedule": {
       "title": "{entity} has no schedule",
       "description": "A Virtual Scheduled Light switches settings on a schedule, and this one has none, so its outside-schedule settings are used all the time. Choose a schedule in Configure."
+    },
+    "turn_off_trigger_not_attached": {
+      "title": "Turn-off trigger {position} of {entity} could not be set up",
+      "description": "Home Assistant reported: {error}. The trigger does nothing until it is corrected; the light's other triggers still work. Correct or remove it in Configure."
+    },
+    "turn_on_trigger_not_attached": {
+      "title": "Turn-on trigger {position} of {entity} could not be set up",
+      "description": "Home Assistant reported: {error}. The trigger does nothing until it is corrected; the light's other triggers still work. Correct or remove it in Configure."
     }
   }
 }

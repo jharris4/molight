@@ -182,8 +182,8 @@ ACTIVE_SETTINGS_INSIDE = "inside_schedule"
 CONF_TURN_OFF_TIMEOUT = "turn_off_timeout"
 DEFAULT_TURN_OFF_TIMEOUT = 300
 # Brightness (percent, 1-100) applied when the light is turned on
-# *automatically* (by occupancy, a door opening, illuminance going dark, or
-# a schedule window). Manual turn-ons are never affected (they
+# *automatically* (by occupancy, a door opening, a turn-on trigger, illuminance
+# going dark, or a schedule window). Manual turn-ons are never affected (they
 # keep whatever brightness the person or last state set). Blank = don't set a
 # brightness on automatic turn-ons either (the real lights use their own
 # last/default).
@@ -269,11 +269,11 @@ CONF_WARN_RGB_COLOR = "warn_rgb_color"
 # virtual light makes itself. Blank/0 = no transition attribute is sent
 # (the real lights use their own default).
 #   auto_on_transition:   automatic turn-ons only (occupancy, a door opening,
-#                         illuminance going dark, a schedule window start); manual
-#                         turn-ons are untouched.
+#                         a turn-on trigger, illuminance going dark, a schedule
+#                         window start); manual turn-ons are untouched.
 #   auto_off_transition:  automatic turn-offs (the timer finishing, false-detection
-#                         off delay, bright-forces-off, schedule window end); a manual
-#                         off is untouched.
+#                         off delay, bright-forces-off, schedule window end) and a
+#                         turn-off trigger's off; any other manual off is untouched.
 #   effect_transition:    fade into the effect stage's brightness.
 #   warn_transition:      fade into the warn stage's brightness.
 # A stage transition must fit inside its stage: effect_transition <= effect_duration
@@ -316,6 +316,12 @@ CONF_SCHEDULE_SENSOR = "schedule_sensor"
 # schedule window end) is suspended. Turn-ons and manual control are never
 # affected. When the last hold releases the light re-checks its rules.
 CONF_KEEP_ON_ENTITIES = "keep_on_entities"
+# Turn-on and turn-off triggers: Home Assistant trigger configs, as an
+# automation's When section stores them. A turn-on trigger firing is an
+# automatic turn-on, gated like the door in On open mode; a turn-off trigger
+# firing is a manual off made by MoLight. Both are edges: nothing holds after.
+CONF_TURN_ON_TRIGGERS = "turn_on_triggers"
+CONF_TURN_OFF_TRIGGERS = "turn_off_triggers"
 
 # Each virtual light entry also creates a companion "<name> Auto-off" switch;
 # turning it OFF holds the light the same way a keep-on entity does. The
@@ -372,6 +378,7 @@ REASON_REJECTED = "rejected"  # a real light's integration rejected the turn-on
 REASON_GONE = "gone"  # the only lit real light was deleted or disabled
 REASON_OCCUPANCY = "occupancy"
 REASON_DOOR = "door"
+REASON_TURN_ON_TRIGGER = "turn_on_trigger"
 REASON_ILLUMINANCE = "illuminance"  # going dark turned the light on
 REASON_RESUME = "resume"  # going dark resumed an on-period that going bright cut short
 REASON_SCHEDULE_START = "schedule_start"
@@ -381,6 +388,7 @@ REASON_TIMER = "timer"
 REASON_FALSE_DETECTION = "false_detection"
 REASON_BRIGHT = "bright"
 REASON_SCHEDULE_END = "schedule_end"
+REASON_TURN_OFF_TRIGGER = "turn_off_trigger"
 REASON_SCHEDULE = "schedule"  # blocked: outside a gate-mode window
 
 # The `stage` of an off_warning event.
@@ -464,7 +472,7 @@ DEFAULT_SCHEDULE_END_ACTION = SCHEDULE_END_ACTION_KEEP
 
 # Optional real door/contact binary_sensor (on = open) or door/garage/gate
 # cover (open until closed) that drives the light.
-# Opening the door is a turn-on trigger, gated by illuminance/schedule exactly
+# Opening the door turns the lights on, gated by illuminance/schedule exactly
 # like occupancy (only lights up when dark and inside a gate-mode window).
 # door_mode controls what the door state does after that:
 #   On open:       opening turns the lights on with the turn-off timer; the door

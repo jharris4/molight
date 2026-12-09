@@ -96,6 +96,7 @@ GRACE_BOTH_LIGHT = "light.e2e_grace_both"
 MAINTAIN_BOOT_LIGHT = "light.e2e_maintain_boot"
 DOOR_GATE_LIGHT = "light.e2e_door_gate"
 DOOR_BOOT_LIGHT = "light.e2e_door_boot"
+TRIGGER_LIGHT = "light.e2e_triggers"
 REF_SCHEDULE = "binary_sensor.e2e_ref_schedule"
 REF_ILLUMINANCE = "binary_sensor.e2e_ref_illuminance"
 REF_SCHEDULED_LIGHT = "light.e2e_ref_scheduled"
@@ -201,6 +202,7 @@ CONVERSION_INPUT_KEYS = (
     "maintain_occupancy_sensor",
     "illuminance_sensor",
     "door_sensor",
+    "turn_on_triggers",
 )
 EMPTY_REMOTE_SECTIONS = {
     "turn_on": {},
@@ -7384,12 +7386,139 @@ def run_door_gate_scenarios(client: HomeAssistantClient) -> None:
     )
 
 
+def state_triggers(entity_id: str, to: str, *, stored: bool = False) -> list[dict]:
+    """A state trigger as the trigger editor submits it, or as it is stored."""
+    return [
+        {
+            "platform" if stored else "trigger": "state",
+            "entity_id": [entity_id],
+            "to": to,
+        }
+    ]
+
+
+def expect_trigger_events(
+    client: HomeAssistantClient, light: str, source: str, description: str
+) -> None:
+    """A trigger entity going on lights the room; its going off is a manual off."""
+    events = light.replace("light.", "event.") + "_events"
+    client.set_state(source, "on")
+    client.wait_state(
+        RAW_TIMER_LIGHT,
+        lambda state: (
+            state["state"] == "on" and state["attributes"].get("brightness") == pct(60)
+        ),
+        f"on at the auto-on brightness by the turn-on trigger {description}",
+    )
+    lit = wait_machine_state(client, "active", light)
+    if lit["attributes"].get("last_on_turn_on_trigger") is None:
+        raise AssertionError(f"The turn-on trigger was not recorded: {lit}")
+    client.wait_state(
+        events,
+        lambda state: (
+            state["attributes"].get("event_type") == "turned_on"
+            and state["attributes"].get("reason") == "turn_on_trigger"
+        ),
+        "recording a turned_on event with reason turn_on_trigger",
+    )
+    client.set_state(source, "off")
+    client.wait_state(
+        RAW_TIMER_LIGHT,
+        lambda state: state["state"] == "off",
+        f"off by the turn-off trigger {description}",
+    )
+    client.wait_state(
+        light,
+        lambda state: (
+            state["attributes"].get("molight_state") == "idle"
+            and state["attributes"].get("last_off_manual") is not None
+        ),
+        "idle after a manual off",
+    )
+    client.wait_state(
+        events,
+        lambda state: (
+            state["attributes"].get("event_type") == "turned_off"
+            and state["attributes"].get("reason") == "turn_off_trigger"
+        ),
+        "recording a turned_off event with reason turn_off_trigger",
+    )
+
+
+def run_trigger_scenarios(client: HomeAssistantClient) -> None:
+    """Turn-on and turn-off triggers fire, and again after an options save."""
+    client.set_state(RAW_DOOR, "off")
+    sensors = {
+        "turn_on_triggers": state_triggers(RAW_DOOR, "on"),
+        "turn_off_triggers": state_triggers(RAW_DOOR, "off"),
+    }
+    settings = {
+        "name": "E2E Triggers",
+        "lights": [RAW_TIMER_LIGHT],
+        # Long, so only the turn-off trigger can turn the light off.
+        "turn_off_timeout": 600,
+        **EMPTY_LIGHT_SECTIONS,
+        "sensors": sensors,
+        "behavior": {"auto_on_brightness": 60},
+    }
+    entry_id = create_entry(
+        client,
+        "light",
+        {**settings, "advanced": {"entity_id": "e2e_triggers"}},
+        "Triggers light",
+    )
+    assert_entry_loaded(client, entry_id)
+    # Lit by the turn-on trigger and turned off manually: the turn-off trigger
+    # then finds the light off.
+    client.set_state(RAW_DOOR, "on")
+    client.call_service("light", "turn_off", {"entity_id": TRIGGER_LIGHT})
+    client.wait_state(RAW_TIMER_LIGHT, lambda state: state["state"] == "off", "off")
+    off_at = client.state(TRIGGER_LIGHT)["attributes"]["last_off_manual"]
+    client.set_state(RAW_DOOR, "off")
+    assert_state_stays(
+        client,
+        TRIGGER_LIGHT,
+        lambda state: state["attributes"].get("last_off_manual") == off_at,
+        "as it was: a turn-off trigger does nothing to a light that is off",
+    )
+    expect_trigger_events(client, TRIGGER_LIGHT, RAW_DOOR, "after creation")
+
+    result = client.start_flow(options_entry_id=entry_id)
+    expect_step(result, "light")
+    stored = {
+        "turn_on_triggers": state_triggers(RAW_DOOR, "on", stored=True),
+        "turn_off_triggers": state_triggers(RAW_DOOR, "off", stored=True),
+    }
+    prefilled = {
+        field["name"]: (field.get("description") or {}).get("suggested_value")
+        for item in result["data_schema"]
+        if item.get("name") == "sensors"
+        for field in item["schema"]
+        if field["name"] in stored
+    }
+    if prefilled != stored:
+        raise AssertionError(f"Options form prefilled {prefilled}, expected {stored}")
+    finish_options(
+        client.continue_flow(result, {**settings, "sensors": stored}, options=True),
+        "Triggers light",
+    )
+    wait_entry_loaded(client, entry_id)
+    expect_trigger_events(client, TRIGGER_LIGHT, RAW_DOOR, "after an options save")
+
+    remove_entry_and_entity(client, entry_id, TRIGGER_LIGHT)
+    print("PASS: turn-on and turn-off triggers fire, and again after an options save")
+
+
 def run_door_restart_prepare() -> None:
-    """Leave an on light with its Open & close door standing open across a restart."""
+    """Leave an on light with its Open & close door standing open across a restart.
+
+    Its triggers attach again once Home Assistant has started.
+    """
     client = HomeAssistantClient()
     client.wait_ready()
     client.authenticate()
     expect_fixtures_loaded(client)
+    client.set_state(RAW_REMOVAL_MOTION, "off")
     entry_id = create_entry(
         client,
         "light",
@@ -7398,7 +7527,12 @@ def run_door_restart_prepare() -> None:
             "lights": [RAW_TIMER_LIGHT],
             "turn_off_timeout": 4,
             **EMPTY_LIGHT_SECTIONS,
-            "sensors": {"door_sensor": RAW_DOOR, "door_mode": "open_close"},
+            "sensors": {
+                "door_sensor": RAW_DOOR,
+                "door_mode": "open_close",
+                "turn_on_triggers": state_triggers(RAW_REMOVAL_MOTION, "on"),
+                "turn_off_triggers": state_triggers(RAW_REMOVAL_MOTION, "off"),
+            },
             "behavior": {"auto_on_brightness": 60},
             "advanced": {"entity_id": "e2e_door_boot"},
         },
@@ -7440,10 +7574,16 @@ def run_door_restart_verify() -> None:
     client.wait_state(
         RAW_TIMER_LIGHT, lambda state: state["state"] == "off", "off", timeout=10
     )
+    expect_trigger_events(
+        client, DOOR_BOOT_LIGHT, RAW_REMOVAL_MOTION, "after a restart"
+    )
     client.remove_entry(snapshot["entry_id"])
     wait_entity_absent(client, DOOR_BOOT_LIGHT)
     wait_entry_removed(client, snapshot["entry_id"], "Temporary door-boot light")
-    print("PASS: a door-held light restored occupied and released on close")
+    print(
+        "PASS: a door-held light restored occupied and released on close, and "
+        "its triggers fired after the restart"
+    )
 
 
 def run_reference_cleanup_scenarios(client: HomeAssistantClient) -> None:
@@ -9746,6 +9886,7 @@ SCENARIO_SHARDS: dict[str, list[Callable[[HomeAssistantClient], None]]] = {
         run_sun_window_scenario,
         run_hold_release_scenarios,
         run_door_gate_scenarios,
+        run_trigger_scenarios,
         run_sensor_options_scenarios,
         run_remote_event_types_scenarios,
     ],

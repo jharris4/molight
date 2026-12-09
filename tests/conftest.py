@@ -55,9 +55,11 @@ from custom_components.molight.const import (
     CONF_SCHEDULE_MODE,
     CONF_SCHEDULE_SENSOR,
     CONF_TURN_OFF_TIMEOUT,
+    CONF_TURN_OFF_TRIGGERS,
     CONF_TURN_ON_SELECTION_ENTITIES,
     CONF_TURN_ON_SELECTION_OPTION,
     CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
+    CONF_TURN_ON_TRIGGERS,
     CONF_WARN_BRIGHTNESS,
     CONF_WARN_COLOR_TEMP,
     CONF_WARN_DURATION,
@@ -161,6 +163,8 @@ def make_light_entry(
     door: str | None = None,
     door_mode: str | None = None,
     keep_on_entities: list[str] | None = None,
+    turn_on_triggers: list[dict] | None = None,
+    turn_off_triggers: list[dict] | None = None,
     auto_on_brightness: int | None = None,
     auto_on_color_temp: int | None = None,
     auto_on_rgb_color: list[int] | None = None,
@@ -216,6 +220,10 @@ def make_light_entry(
         data[CONF_DOOR_MODE] = door_mode
     if keep_on_entities:
         data[CONF_KEEP_ON_ENTITIES] = keep_on_entities
+    if turn_on_triggers:
+        data[CONF_TURN_ON_TRIGGERS] = turn_on_triggers
+    if turn_off_triggers:
+        data[CONF_TURN_OFF_TRIGGERS] = turn_off_triggers
     if auto_on_brightness is not None:
         data[CONF_AUTO_ON_BRIGHTNESS] = auto_on_brightness
     if auto_on_color_temp is not None:

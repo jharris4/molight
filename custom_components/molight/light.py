@@ -103,7 +103,7 @@ Occupancy turn-on by the light's own system (occupancy_turn_on)
   - Standby and follow windows behave as with molight. The wait is not saved.
 
 Turn-on attribution
-  Five timestamps record the last time the virtual light was turned on and why:
+  Six timestamps record the last time the virtual light was turned on and why:
     last_on_physical:    a member light changed to ON through a
                          physical change (a wall switch, another automation, the HA
                          UI acting on the real entity), whether this virtual
@@ -113,10 +113,11 @@ Turn-on attribution
     last_on_occupancy:   occupancy sensor turned the lights on.
     last_on_illuminance: going dark turned the lights on.
     last_on_door:        a door sensor opening turned the lights on.
+    last_on_turn_on_trigger: a turn-on trigger turned the lights on.
 
   All are exposed as extra state attributes (ISO strings or null). They
   decide whether a manual off still stands, and after a false detection the
-  manual and door ones keep the timer from finishing early.
+  manual, door and turn-on trigger ones keep the timer from finishing early.
 
   Brightness changes are tracked the same way: last_brightness_change_physical
   records physical changes on the real lights (and restarts a running
@@ -234,7 +235,7 @@ Schedule handling (when a schedule sensor is configured), per schedule_mode:
     presence hold, timer or warning.
 
 Door handling (when a door sensor is configured), per door_mode:
-  Opening the door (state on) is a turn-on trigger, gated by illuminance and
+  Opening the door (state on) turns the lights on, gated by illuminance and
   a gate-mode schedule exactly like occupancy: it only lights the room when
   it is dark (if an illuminance sensor is set) and inside a gate-mode window.
   - On open:      opening turns the lights on with the turn-off timer (ACTIVE);
@@ -253,6 +254,16 @@ Door handling (when a door sensor is configured), per door_mode:
     starting turns the lights on and holds them while the door is open. The
     door sensor keeps its last known value, so a sensor that is briefly unavailable
     keeps holding; one unavailable for 60 s counts as closed.
+
+Turn-on and turn-off triggers (Home Assistant triggers, as an automation's)
+  Attached once the light has seeded, so nothing fires while Home Assistant
+  starts; a Virtual Scheduled Light attaches the active settings set's only.
+  - A turn-on trigger firing is an automatic turn-on, exactly as the door
+    opening in On open mode: gated the same, with the turn-off timer, and
+    ignored inside a follow-mode window (SCHEDULED). It holds nothing.
+  - A turn-off trigger firing turns a light that is on off as a manual off
+    does, over the auto-off transition. It is a manual off in every way: an
+    auto-off hold does not stop it, and nothing is blocked afterwards.
 """
 
 from __future__ import annotations
@@ -266,6 +277,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar
 
+import voluptuous as vol
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_COLOR_MODE,
@@ -302,7 +314,8 @@ from homeassistant.core import (
     callback,
     split_entity_id,
 )
-from homeassistant.helpers import entity_registry as er
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import CONTEXT_RECENT_TIME_SECONDS
 from homeassistant.helpers.event import (
@@ -311,6 +324,10 @@ from homeassistant.helpers.event import (
     async_track_state_change_event,
 )
 from homeassistant.helpers.restore_state import RestoredExtraData
+from homeassistant.helpers.trigger import (
+    async_initialize_triggers,
+    async_validate_trigger_config,
+)
 from homeassistant.util import color as color_util
 from homeassistant.util.percentage import percentage_to_ranged_value
 
@@ -355,9 +372,11 @@ from .const import (
     CONF_STANDBY_BRIGHTNESS,
     CONF_STANDBY_COLOR_TEMP,
     CONF_STANDBY_RGB_COLOR,
+    CONF_TURN_OFF_TRIGGERS,
     CONF_TURN_ON_SELECTION_ENTITIES,
     CONF_TURN_ON_SELECTION_OPTION,
     CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
+    CONF_TURN_ON_TRIGGERS,
     CONF_WARN_BRIGHTNESS,
     CONF_WARN_COLOR_TEMP,
     CONF_WARN_DURATION,
@@ -406,6 +425,8 @@ from .const import (
     REASON_SCHEDULE_START,
     REASON_STARTUP,
     REASON_TIMER,
+    REASON_TURN_OFF_TRIGGER,
+    REASON_TURN_ON_TRIGGER,
     REASON_VIRTUAL,
     REASON_WRAPPED,
     SCHEDULE_END_ACTION_SWITCH,
@@ -451,7 +472,10 @@ from .issues import (
     ISSUE_KEEP_ON_NEVER_ON,
     ISSUE_LIGHT_MEMBER_CYCLE,
     ISSUE_SCHEDULED_LIGHT_NO_SCHEDULE,
+    ISSUE_TURN_OFF_TRIGGER_NOT_ATTACHED,
+    ISSUE_TURN_ON_TRIGGER_NOT_ATTACHED,
     async_check_shared_members,
+    async_clear_issue,
     async_raise_issue,
 )
 
@@ -1203,12 +1227,20 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         self._resend_after_select = False
         # Set on removal: work still in flight then sends nothing.
         self._removed = False
+        # The (turn-on, turn-off) trigger configs attached or being attached.
+        self._triggers_attached: tuple[list[dict], list[dict]] = ([], [])
+        self._trigger_unsubs: list[CALLBACK_TYPE] = []
+        # Counts attachments: one that a newer one overtook detaches itself.
+        self._triggers_generation = 0
+        # Repairs issues of the triggers that failed to attach.
+        self._trigger_issue_ids: set[str] = set()
 
         self._last_on_physical: datetime | None = None
         self._last_on_virtual: datetime | None = None
         self._last_on_occupancy: datetime | None = None
         self._last_on_illuminance: datetime | None = None
         self._last_on_door: datetime | None = None
+        self._last_on_turn_on_trigger: datetime | None = None
         # When this on-period last began a fresh timer (a hold released,
         # the door closed, a schedule end): an anchor like a turn-on's.
         self._fresh_timer_started: datetime | None = None
@@ -1318,6 +1350,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         self._door_sensor = cfg.get(CONF_DOOR_SENSOR)
         self._door_mode = cfg.get(CONF_DOOR_MODE, DEFAULT_DOOR_MODE)
         self._keep_on_entities = cfg.get(CONF_KEEP_ON_ENTITIES, [])
+        self._turn_on_triggers: list[dict] = cfg.get(CONF_TURN_ON_TRIGGERS) or []
+        self._turn_off_triggers: list[dict] = cfg.get(CONF_TURN_OFF_TRIGGERS) or []
 
     # ------------------------------------------------------------------
     # HA lifecycle
@@ -1378,7 +1412,14 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 )
             # Restore turn-on attribution: a manual off only stands until a
             # later turn-on.
-            for source in ("physical", "virtual", "occupancy", "illuminance", "door"):
+            for source in (
+                "physical",
+                "virtual",
+                "occupancy",
+                "illuminance",
+                "door",
+                "turn_on_trigger",
+            ):
                 raw = last.attributes.get(f"last_on_{source}")
                 if raw:
                     with contextlib.suppress(ValueError, TypeError):
@@ -1522,6 +1563,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             self._warn_rejected_keep_on_entities()
             self._select_initial_settings()
             self._seed_state()
+            self._refresh_triggers()
 
         if self.hass.state is CoreState.running:
             _subscribe()
@@ -1692,6 +1734,105 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 about=entity_id,
             )
 
+    @callback
+    def _refresh_triggers(self) -> None:
+        """Attach the active settings' triggers, in place of any others.
+
+        Called once the light has seeded, so nothing fires while Home Assistant
+        starts, and when a Virtual Scheduled Light switches settings sets.
+        They stay attached when both settings sets have the same triggers.
+        """
+        wanted = (self._turn_on_triggers, self._turn_off_triggers)
+        if wanted == self._triggers_attached:
+            return
+        self._detach_triggers()
+        self._triggers_attached = wanted
+        if any(wanted):
+            self.hass.async_create_task(
+                self._attach_triggers(self._triggers_generation)
+            )
+
+    @callback
+    def _detach_triggers(self) -> None:
+        """Detach every trigger and clear the issues of those that failed."""
+        self._triggers_generation += 1
+        for unsub in self._trigger_unsubs:
+            unsub()
+        self._trigger_unsubs.clear()
+        for issue_id in self._trigger_issue_ids:
+            async_clear_issue(self.hass, issue_id)
+        self._trigger_issue_ids.clear()
+        self._triggers_attached = ([], [])
+
+    async def _attach_triggers(self, generation: int) -> None:
+        """Attach each trigger by itself, so one that fails leaves the others."""
+        turn_on, turn_off = self._triggers_attached
+        for triggers, kind, action, issue_key in (
+            (
+                turn_on,
+                "turn-on",
+                self._on_turn_on_trigger,
+                ISSUE_TURN_ON_TRIGGER_NOT_ATTACHED,
+            ),
+            (
+                turn_off,
+                "turn-off",
+                self._on_turn_off_trigger,
+                ISSUE_TURN_OFF_TRIGGER_NOT_ATTACHED,
+            ),
+        ):
+            for position, trigger in enumerate(triggers, start=1):
+                name = f"{self.entity_id} {kind} trigger {position}"
+                unsub, error = await self._attach_trigger(name, trigger, action)
+                if generation != self._triggers_generation:
+                    # Detached or replaced while this one attached.
+                    if unsub is not None:
+                        unsub()
+                    return
+                if unsub is not None:
+                    self._trigger_unsubs.append(unsub)
+                if error is None:
+                    continue
+                _LOGGER.warning(
+                    "%s could not be attached: %s; change it in Configure", name, error
+                )
+                self._trigger_issue_ids.add(
+                    async_raise_issue(
+                        self.hass,
+                        self._entry_id,
+                        issue_key,
+                        {
+                            "entity": self.entity_id,
+                            "position": str(position),
+                            "error": error,
+                        },
+                        about=str(position),
+                    )
+                )
+
+    async def _attach_trigger(
+        self, name: str, trigger: dict, action: Callable
+    ) -> tuple[CALLBACK_TYPE | None, str | None]:
+        """Attach one trigger; return its detach callback and what went wrong."""
+        errors: list[str] = []
+
+        def _log(level: int, msg: str, **kwargs: Any) -> None:
+            if level >= logging.ERROR:
+                errors.append(str(kwargs.get("exc_info") or "") or f"{msg} {name}")
+
+        try:
+            # The form stores what this schema returns; a trigger written any
+            # other way is read as an automation's would be.
+            validated = await async_validate_trigger_config(
+                self.hass, cv.TRIGGER_SCHEMA([dict(trigger)])
+            )
+            unsub = await async_initialize_triggers(
+                self.hass, validated, action, DOMAIN, name, _log
+            )
+        except (vol.Invalid, HomeAssistantError) as err:
+            return None, str(err)
+        return unsub, errors[0] if errors else None
+
     def _show_restored(self, last: State) -> None:
         """Report the restored state until the light seeds.
 
@@ -1841,6 +1982,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             if inside
             else self._outside_schedule_settings
         )
+        self._refresh_triggers()
 
         # Seed stateful inputs from their current values. Inactive settings
         # entities remain watched but are ignored by _handle_state_change.
@@ -2409,6 +2551,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         self._cancel_timer()
         self._cancel_door_unavailable_timer()
         self._close_occupancy_wait()
+        self._detach_triggers()
         for unsub in self._failed_command_unsubs:
             unsub()
         self._failed_command_unsubs.clear()
@@ -2519,16 +2662,27 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
 
         No configured transition, but a caller-supplied one is forwarded.
         """
+        await self._manual_off(kwargs.get(ATTR_TRANSITION), REASON_VIRTUAL)
+
+    async def _manual_off(self, transition: float | None, reason: str) -> None:
+        """Turn off all real lights and go idle, as a manual off."""
         self._drop_restored()
         if not self._seeded:
             self._early_command = False
         # Recorded before the off is reported, so a light wrapping this one
         # reads the timestamp with the off.
         self._last_off_manual = datetime.now(UTC)
-        await self._set_lights(False, transition=kwargs.get(ATTR_TRANSITION))
+        await self._set_lights(False, transition=transition)
         # Also ends an on-period that going bright had cut short.
         self._clear_bright_forced_off()
-        self._go_idle(manual=True, reason=REASON_VIRTUAL)
+        self._go_idle(manual=True, reason=reason)
+
+    async def _on_turn_off_trigger(
+        self, _run_variables: dict[str, Any], _context: Context | None = None
+    ) -> None:
+        """Turn a light that is on off: a manual off made by MoLight."""
+        if self.is_on:
+            await self._manual_off(self._auto_off_transition, REASON_TURN_OFF_TRIGGER)
 
     # ------------------------------------------------------------------
     # State machine
@@ -4475,6 +4629,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 self._last_on_occupancy,
                 self._last_on_illuminance,
                 self._last_on_door,
+                self._last_on_turn_on_trigger,
             )
         )
 
@@ -4593,7 +4748,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         Such a door holds an already-on light on with no timer, exactly like
         an occupied occupancy sensor or the maintain occupancy sensor, and its closing
         starts the turn-off timer. In On open mode a door never holds (it is only a
-        momentary turn-on trigger), so this is always False there. Nor does
+        momentary turn-on), so this is always False there. Nor does
         it hold outside a Gate and turn off window, where the door is ignored. Reads
         the door sensor's last known value, so a sensor that is briefly
         unavailable keeps holding, until it has been unavailable for
@@ -4631,7 +4786,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
     def _on_door_change(self, is_open: bool) -> None:
         """Handle the configured door sensor changing (on = open).
 
-        Opening is a turn-on trigger, gated by illuminance/a gate-mode schedule
+        Opening turns the lights on, gated by illuminance/a gate-mode schedule
         exactly like occupancy. In Open & close mode the open door then holds the
         lights on (OCCUPIED, no timer) until it closes, whereupon the timer
         starts unless occupancy/an auto-off hold still applies; in On open mode the
@@ -4641,39 +4796,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         if self._machine_state == STATE_SCHEDULED:
             return  # follow-mode window owns the lights
         if is_open:
-            if self._bright_gates_presence():
-                self._send_blocked(REASON_DOOR, REASON_BRIGHT)
-                return  # bright-gated, like occupancy
-            if self._gate_schedule_inactive():
-                self._send_blocked(REASON_DOOR, REASON_SCHEDULE)
-                return  # outside a gate-mode schedule window
-            was_warning = self._in_warning()
-            was_standby = self._machine_state == STATE_STANDBY
-            self._last_on_door = datetime.now(UTC)
-            # A person opened it, so a false-detection clear no longer cuts the light
-            # short.
-            self._occupancy_lit_lights = False
-            # An Open & close door holds the light (no timer) like the maintain
-            # occupancy sensor; an already-occupied/maintained room holds it too. Only
-            # an opening in On open mode with no other hold runs the timer.
-            # (Occupancy needs no bright/window re-check here; the gates
-            # above already returned.)
-            holds = (
-                self._door_holds()
-                or self._maintain_active()
-                or self._occupancy_active()
-            )
-            self._machine_state = STATE_OCCUPIED if holds else STATE_ACTIVE
-            self._cancel_timer()
-            if was_warning:
-                # Opening mid-warning is a re-trigger: undo the warning so the
-                # light looks as it did before the warning.
-                self._restore_pre_warning()
-            elif not self._attr_is_on or was_standby:
-                self.hass.async_create_task(self._auto_lights_on(reason=REASON_DOOR))
-            if not holds:
-                self._start_timer()
-            self.async_write_ha_state()
+            self._auto_turn_on(REASON_DOOR)
         else:
             if self._door_mode != DOOR_MODE_OPEN_CLOSE:
                 return  # On open: closing is ignored
@@ -4690,6 +4813,52 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             self._machine_state = self._countdown_state()
             self._start_timer()
             self.async_write_ha_state()
+
+    @callback
+    def _on_turn_on_trigger(
+        self, _run_variables: dict[str, Any], _context: Context | None = None
+    ) -> None:
+        """Turn on as the door does in On open mode, gated the same."""
+        if self._machine_state == STATE_SCHEDULED:
+            return  # follow-mode window owns the lights
+        self._auto_turn_on(REASON_TURN_ON_TRIGGER)
+
+    def _auto_turn_on(self, reason: str) -> None:
+        """Turn on for the door opening or a turn-on trigger, gated like occupancy.
+
+        The turn-off timer then runs, unless an Open & close door, occupancy or
+        the maintain occupancy sensor holds the light.
+        """
+        if self._bright_gates_presence():
+            self._send_blocked(reason, REASON_BRIGHT)
+            return  # bright-gated, like occupancy
+        if self._gate_schedule_inactive():
+            self._send_blocked(reason, REASON_SCHEDULE)
+            return  # outside a gate-mode schedule window
+        was_warning = self._in_warning()
+        was_standby = self._machine_state == STATE_STANDBY
+        setattr(self, f"_last_on_{reason}", datetime.now(UTC))
+        # Not lit by occupancy, so a false-detection clear no longer cuts the
+        # light short.
+        self._occupancy_lit_lights = False
+        # An Open & close door holds the light (no timer) like the maintain
+        # occupancy sensor; an already-occupied/maintained room holds it too.
+        # Otherwise the timer runs. (Occupancy needs no bright/window re-check
+        # here; the gates above already returned.)
+        holds = (
+            self._door_holds() or self._maintain_active() or self._occupancy_active()
+        )
+        self._machine_state = STATE_OCCUPIED if holds else STATE_ACTIVE
+        self._cancel_timer()
+        if was_warning:
+            # A re-trigger mid-warning: undo the warning so the light looks
+            # as it did before the warning.
+            self._restore_pre_warning()
+        elif not self._attr_is_on or was_standby:
+            self.hass.async_create_task(self._auto_lights_on(reason=reason))
+        if not holds:
+            self._start_timer()
+        self.async_write_ha_state()
 
     def _occupancy_clear_was_false(self) -> bool:
         """Return True when the occupancy sensor flagged a false detection."""
@@ -4850,6 +5019,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 self._last_on_physical,
                 self._last_on_virtual,
                 self._last_on_door,
+                self._last_on_turn_on_trigger,
                 self._last_brightness_change_physical,
                 self._last_color_change_physical,
                 self._fresh_timer_started,
@@ -5907,6 +6077,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             "last_on_occupancy": _fmt(self._last_on_occupancy),
             "last_on_illuminance": _fmt(self._last_on_illuminance),
             "last_on_door": _fmt(self._last_on_door),
+            "last_on_turn_on_trigger": _fmt(self._last_on_turn_on_trigger),
             "last_off_manual": _fmt(self._last_off_manual),
             "last_brightness_change_physical": _fmt(
                 self._last_brightness_change_physical

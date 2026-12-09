@@ -950,6 +950,7 @@ LAST_ON_KEYS = (
     "last_on_occupancy",
     "last_on_illuminance",
     "last_on_door",
+    "last_on_turn_on_trigger",
 )
 
 
