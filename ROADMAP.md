@@ -21,7 +21,26 @@ records what should be built next, and what was asked for and answered another w
 
 ## Plan
 
-### 1. Manual off holds until the room empties
+### 1. Turn-on and turn-off triggers
+
+Ships alone.
+
+- **Problem.** A keep-on entity can keep a virtual light on, but nothing outside its sensors, door
+  and schedule can turn it on or off. A porch light that turns on when the back door unlocks, at
+  night only, and off when it locks takes an automation per case, and the automation's
+  `light.turn_on` is a manual turn-on: never gated by darkness or a schedule window, and without
+  the auto-on brightness, color, selection or transition. The only built-in "turn off when X
+  happens" is a schedule window ending in Gate and turn off mode, which also gates turn-ons and
+  takes the light's one schedule.
+- **Design.** Two optional fields on the light, Turn-on triggers and Turn-off triggers, each Home
+  Assistant's own trigger editor, the same one as an automation's When section, so MoLight defines
+  no trigger vocabulary. A turn-on trigger is an automatic turn-on, gated like the door sensor in
+  On open mode, and the turn-off timer then runs. A turn-off trigger's off is a manual off made by
+  MoLight. A trigger is an edge: nothing is blocked afterwards.
+- **Cost.** A turn-on trigger joins occupancy and the door under precedence rule 5, so matrix
+  tests, an e2e run on the pinned and the floor release, and a REFERENCE.md section.
+
+### 2. Manual off holds until the room empties
 
 Ships alone.
 
@@ -40,7 +59,7 @@ Ships alone.
 - **Cost.** It is an input to precedence rule 5, so matrix tests, an e2e run and a REFERENCE.md
   section.
 
-### 2. Three small additions
+### 3. Three small additions
 
 One release, none touching the precedence rules.
 
@@ -57,7 +76,7 @@ One release, none touching the precedence rules.
   light. One device per entry groups them as Home Assistant groups a bulb's own entities. Entity IDs
   and names stay as they are; the price is a device page per entry.
 
-### 3. Coexist with Adaptive Lighting
+### 4. Coexist with Adaptive Lighting
 
 Ships alone.
 
@@ -71,7 +90,7 @@ Ships alone.
   stops adapting. Verify the failure with a test before designing.
 - **Cost.** It changes what a physical change does, so it ships alone with its own tests.
 
-### 4. Occupancy timeout Repairs check
+### 5. Occupancy timeout Repairs check
 
 - **Problem.** The README says everything downstream depends on the occupancy timeout and that
   MoLight cannot read it. Set too high, a short visit is classified as a false detection and is
@@ -92,7 +111,7 @@ Worth building if a user asks, not before.
   most delicate code here. Ships alone when it comes.
 - **Auto-on brightness and color read from entities.** The option-source pattern of the turn-on
   selection, applied to brightness and color, for lux-aware or custom curves. Adaptive Lighting with
-  item 3 covers time-of-day brightness without it.
+  item 4 covers time-of-day brightness without it.
 - **ISY buttons on a Virtual Remote.** One ISY button entity fires the same event for the top and the
   bottom of a paddle and tells them apart only by a `direction` attribute, so the form rejects it
   today. Binding a click per paddle half needs the remote to read that attribute.
@@ -113,7 +132,7 @@ Requests that existing virtual entities answer:
 - A TV or humidity hold: a Template or Threshold helper as a keep-on entity (EXAMPLES.md, example 14).
 - A timed hold, "keep the lights on for two hours": a Timer helper read through a Template helper as
   a keep-on entity.
-- Weekdays only: a workday sensor and a combined All schedule, until item 2 lands.
+- Weekdays only: a workday sensor and a combined All schedule, until item 3 lands.
 - One remote driving two rooms: two remote entries on different buttons of the same remote.
 - Different brightness per lamp from one trigger: two virtual lights sharing the sensors.
 - A notification or spoken warning before an automatic turn-off: an Event received trigger on the Events
@@ -123,15 +142,15 @@ Requests that existing virtual entities answer:
 
 - Vacation presence simulation.
 - YAML configuration.
-- Adaptive or circadian lighting computed by MoLight itself: Adaptive Lighting does it, and item 3
+- Adaptive or circadian lighting computed by MoLight itself: Adaptive Lighting does it, and item 4
   lets the two share a light.
 - Controlling `switch` entities directly: Home Assistant's Switch as X helper wraps one as a light.
-- Services to extend or hold the timer: a Timer helper does it, and "turn off and stay off" is item 1.
+- Services to extend or hold the timer: a Timer helper does it, and "turn off and stay off" is item 2.
 - Remote hold to dim, more remote actions, targets per binding: the remote binds clicks to remote
   actions and no more; hold-to-dim doubles the per-integration event types re-checked on every Home
   Assistant bump, and the rest is one automation or a second remote entry.
 - A re-trigger cooldown after an automatic turn-off: the sensor's hold time means it has rarely cleared by
-  the time the person reaches the door; the manual-off case is item 1.
+  the time the person reaches the door; the manual-off case is item 2.
 - More than two settings sets on a Virtual Scheduled Light: two sets with combined schedules cover
   most requests, and Adaptive Lighting covers the rest.
 - Setup presets and an area wizard: Discover, bulk assignment and EXAMPLES.md cover them.
