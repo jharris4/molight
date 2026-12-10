@@ -132,6 +132,8 @@ Requests that existing virtual entities answer:
 - A TV or humidity hold: a Template or Threshold helper as a keep-on entity (EXAMPLES.md, example 14).
 - A timed hold, "keep the lights on for two hours": a Timer helper read through a Template helper as
   a keep-on entity.
+- Off at a fixed time, after two hours on, or when something else happens (a lock locking, everyone
+  in bed): a turn-off trigger (EXAMPLES.md, example 15).
 - Weekdays only: a workday sensor and a combined All schedule, until item 3 lands.
 - One remote driving two rooms: two remote entries on different buttons of the same remote.
 - Different brightness per lamp from one trigger: two virtual lights sharing the sensors.
@@ -145,7 +147,8 @@ Requests that existing virtual entities answer:
 - Adaptive or circadian lighting computed by MoLight itself: Adaptive Lighting does it, and item 4
   lets the two share a light.
 - Controlling `switch` entities directly: Home Assistant's Switch as X helper wraps one as a light.
-- Services to extend or hold the timer: a Timer helper does it, and "turn off and stay off" is item 2.
+- Services to extend or hold the timer: a turn-on trigger gives a light that is on a fresh timer, a
+  Timer helper holds it, and "turn off and stay off" is item 2.
 - Remote hold to dim, more remote actions, targets per binding: the remote binds clicks to remote
   actions and no more; hold-to-dim doubles the per-integration event types re-checked on every Home
   Assistant bump, and the rest is one automation or a second remote entry.
