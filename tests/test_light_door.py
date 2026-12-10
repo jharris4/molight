@@ -5,7 +5,7 @@ the light on, gated by illuminance/a gate-mode schedule exactly like
 occupancy. door_mode then decides what the door state does afterwards:
 
   On open:      opening lights the room with the turn-off timer; the door is
-                otherwise ignored (a momentary trigger, closing does nothing).
+                otherwise ignored (a momentary turn-on, closing does nothing).
   Open & close: the open door holds the light on (OCCUPIED, no timer) while it
                 stays open; closing starts the turn-off timer, deferring to any
                 occupied occupancy/maintain occupancy sensor or auto-off hold.
@@ -94,7 +94,7 @@ def _record_service_calls(hass: HomeAssistant) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
-# On open mode: momentary trigger
+# On open mode: momentary turn-on
 # ---------------------------------------------------------------------------
 
 
@@ -445,7 +445,7 @@ async def test_gate_window_start_rechecks_open_door(
 ) -> None:
     """A standing-open Open & close door lights the room when the window starts.
 
-    An On open door is a momentary trigger with no standing state, so the
+    An On open door is a momentary turn-on with no standing state, so the
     window start does not re-fire it.
     """
     entry = make_light_entry(

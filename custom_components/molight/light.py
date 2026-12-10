@@ -240,7 +240,7 @@ Door handling (when a door sensor is configured), per door_mode:
   it is dark (if an illuminance sensor is set) and inside a gate-mode window.
   - On open:      opening turns the lights on with the turn-off timer (ACTIVE);
     the door is otherwise ignored, so closing does nothing and the
-    timer finishes even if the door stays open. A momentary trigger.
+    timer finishes even if the door stays open. A momentary turn-on.
   - Open & close: the open door holds the lights on with no timer (OCCUPIED,
     just like an occupancy sensor) for as long as it stays open; closing
     starts the turn-off timer, but defers to an occupied occupancy/maintain occupancy
@@ -4790,7 +4790,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         exactly like occupancy. In Open & close mode the open door then holds the
         lights on (OCCUPIED, no timer) until it closes, whereupon the timer
         starts unless occupancy/an auto-off hold still applies; in On open mode the
-        door is a momentary trigger (ACTIVE, turn-off timer) and closing is
+        door is a momentary turn-on (ACTIVE, turn-off timer) and closing is
         ignored.
         """
         if self._machine_state == STATE_SCHEDULED:

@@ -1296,7 +1296,7 @@ async def test_schedule_change_rechecks_already_open_door(
 async def test_schedule_change_ignores_a_standing_open_momentary_door(
     hass: HomeAssistant,
 ) -> None:
-    """In On open mode the door is a momentary trigger, so switching settings
+    """In On open mode the door is a momentary turn-on, so switching settings
     is not an opening, matching startup, illuminance going dark and a
     gate-mode window starting, which all ignore a door that is merely open."""
     door = "binary_sensor.inside_door"

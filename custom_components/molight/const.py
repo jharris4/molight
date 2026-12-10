@@ -477,7 +477,7 @@ DEFAULT_SCHEDULE_END_ACTION = SCHEDULE_END_ACTION_KEEP
 # door_mode controls what the door state does after that:
 #   On open:       opening turns the lights on with the turn-off timer; the door
 #                  is otherwise ignored (closing does nothing). A momentary
-#                  trigger, like a light switch that pops back out.
+#                  turn-on, like a light switch that pops back out.
 #   Open & close:  the open door holds the lights on (no timer) while it stays
 #                  open, and closing starts the turn-off timer, deferring to
 #                  occupancy/auto-off holds (a closed door never cuts the lights
