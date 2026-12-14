@@ -23,7 +23,7 @@
       },
       "convert_to_scheduled": {
         "title": "Convert regular Virtual Lights",
-        "description": "Select one or more regular Virtual Lights whose Schedule mode is a Gate mode. Each light keeps its own schedule. Its current settings become the inside-schedule settings. The outside-schedule settings keep the light's timing, brightness and color, warnings, turn-on selection and keep-on entities, but start without occupancy, maintain occupancy, illuminance or door sensors.",
+        "description": "Select one or more regular Virtual Lights whose Schedule mode is a Gate mode. Each light keeps its own schedule. Its current settings become the inside-schedule settings. The outside-schedule settings keep the light's timing, brightness and color, warnings, turn-on selection and keep-on entities, but start without occupancy, maintain occupancy, illuminance or door sensors and without turn-on triggers.",
         "data": {
           "convert_lights": "Regular Virtual Lights"
         },
