@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Turn-on and turn-off triggers** on a light, built in Home Assistant's trigger
   editor: a turn-on trigger is gated like the door, a turn-off trigger is a manual off.
+- **A `finishes_at` attribute** on a light: when its turn-off timer finishes, for
+  a dashboard to show the time left.
 
 ### Fixed
 

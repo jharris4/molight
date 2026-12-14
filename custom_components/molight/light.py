@@ -5364,6 +5364,15 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         self._timer_finishes_at = None
         self._timer_reason = REASON_TIMER
 
+    def _finishes_at(self) -> datetime | None:
+        """When the running timer and the off warning stages after it finish."""
+        if self._timer_finishes_at is None or self._machine_state == STATE_WARN:
+            return self._timer_finishes_at
+        stages_left = self._warn_duration
+        if self._machine_state != STATE_EFFECT:
+            stages_left += self._effect_duration
+        return self._timer_finishes_at + timedelta(seconds=stages_left)
+
     def _clear_bright_forced_off(self) -> None:
         """Forget an on-period that going bright cut short: it is over."""
         self._bright_forced_off = False
@@ -5515,6 +5524,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 brightness=self._effect_brightness,
                 color=_event_color(self._effect_color),
             )
+            # Before the stage is sent, which writes the state.
+            self._start_timer(self._effect_duration, reason=reason)
             self._show_stage(
                 self._effect_brightness,
                 self._effect_transition,
@@ -5523,7 +5534,6 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                     self._effect_brightness, self._effect_color, own_color=False
                 ),
             )
-            self._start_timer(self._effect_duration, reason=reason)
             self.async_write_ha_state()
             return
         self._enter_warn()
@@ -5564,8 +5574,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 brightness=brightness,
                 color=_event_color(color),
             )
-            self._show_stage(brightness, self._warn_transition, color, looks)
             self._start_timer(self._warn_duration, reason=self._timer_reason)
+            self._show_stage(brightness, self._warn_transition, color, looks)
             self.async_write_ha_state()
             return
         self._finish_auto_off()
@@ -6241,6 +6251,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         attributes = {
             "molight_state": self._machine_state,
             "auto_off_held": self._held,
+            "finishes_at": _fmt(self._finishes_at()),
             "last_on_physical": _fmt(self._last_on_physical),
             "last_on_virtual": _fmt(self._last_on_virtual),
             "last_on_occupancy": _fmt(self._last_on_occupancy),

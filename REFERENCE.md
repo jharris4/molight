@@ -228,6 +228,7 @@ At the top level:
 |---|---|
 | `molight_state` | Current state-machine state, as a lowercase value: `idle`, `active`, `occupied`, `countdown`, `scheduled`, `standby`, `effect`, `warn` |
 | `auto_off_held` | Whether auto-off is currently held (Auto-off switch off or a keep-on entity on) |
+| `finishes_at` | Timestamp of when the running turn-off timer and any off warning stages after it finish: the light then turns off, or drops to [standby](#standby). Null while no timer runs: off, occupied, in a follow-mode window, at standby, auto-off held or a blank turn-off timeout. It does not predict anything that can end the on-period sooner, such as a schedule end, going bright or a turn-off trigger. Not restored: a restart starts a fresh timer |
 | `last_on_physical` / `last_on_virtual` | Timestamp of the last physical turn-on vs. the last virtual turn-on |
 | `last_on_occupancy` / `last_on_illuminance` | Timestamp of the last turn-on caused by occupancy vs. going dark |
 | `last_on_door` | Timestamp of the last turn-on caused by the door opening |

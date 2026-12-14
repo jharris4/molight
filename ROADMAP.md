@@ -59,7 +59,7 @@ Ships alone.
 - **Cost.** It is an input to precedence rule 5, so matrix tests, an e2e run and a REFERENCE.md
   section.
 
-### 3. Three small additions
+### 3. Two small additions
 
 One release, none touching the precedence rules.
 
@@ -68,9 +68,6 @@ One release, none touching the precedence rules.
   while the Schedule helper edits all of that on the Helpers page. The source picker of the Virtual
   Schedule Sensor takes `binary_sensor` only. Offer the `schedule` domain too: its state is on/off
   like a binary sensor, and its `next_event` gives `next_change`. The window logic is untouched.
-- **A `finishes_at` attribute on the virtual light.** "When will it turn off" has no answer on the
-  entity; the finish time is held in memory only. One timestamp attribute, null when no timer runs,
-  gives a template sensor everything a dashboard card needs.
 - **A device per entry.** A light's companions ("Hallway Auto-off", "Hallway Events", a remote's
   "Last Action") are tied to it by name alone, and the Events entity carries no attribute naming its
   light. One device per entry groups them as Home Assistant groups a bulb's own entities. Entity IDs
