@@ -707,7 +707,7 @@
               "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness exactly like occupancy.",
               "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
               "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
-              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness and a gate-mode schedule window exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness exactly like the door opening in On open mode. It does not hold the lights on.",
               "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
             }
           },
@@ -803,7 +803,7 @@
               "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness exactly like occupancy.",
               "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
               "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
-              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness and a gate-mode schedule window exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness exactly like the door opening in On open mode. It does not hold the lights on.",
               "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
             }
           },
@@ -1284,7 +1284,7 @@
               "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness exactly like occupancy.",
               "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
               "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
-              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness and a gate-mode schedule window exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness exactly like the door opening in On open mode. It does not hold the lights on.",
               "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
             }
           },
@@ -1380,7 +1380,7 @@
               "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness exactly like occupancy.",
               "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
               "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
-              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness and a gate-mode schedule window exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness exactly like the door opening in On open mode. It does not hold the lights on.",
               "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
             }
           },

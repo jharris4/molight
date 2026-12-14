@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
@@ -20,6 +22,7 @@ from homeassistant.helpers import (
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components import molight
 from custom_components.molight.config_flow import (
     COLOR_MODE_NONE,
     COLOR_MODE_RGB,
@@ -12197,3 +12200,17 @@ async def test_convert_to_scheduled_keeps_turn_on_triggers_inside_only(
     assert inside[CONF_TURN_OFF_TRIGGERS] == _STORED_OFF
     assert CONF_TURN_ON_TRIGGERS not in outside
     assert outside[CONF_TURN_OFF_TRIGGERS] == _STORED_OFF
+
+
+@pytest.mark.parametrize("name", ["strings.json", "translations/en.json"])
+def test_scheduled_light_help_names_no_schedule_gate(name: str) -> None:
+    """A Virtual Scheduled Light's schedule picks its settings and gates nothing."""
+    texts = json.loads((Path(molight.__file__).parent / name).read_text("utf-8"))
+    for flow in ("config", "options"):
+        steps = {
+            step: json.dumps(text)
+            for step, text in texts[flow]["step"].items()
+            if step.startswith("scheduled_light")
+        }
+        assert {"scheduled_light_outside", "scheduled_light_inside"} <= set(steps)
+        assert [step for step, text in steps.items() if "gate-mode" in text] == []
