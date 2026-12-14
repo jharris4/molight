@@ -815,7 +815,7 @@ class _GateSelect(RealSelect):
 
 
 async def _lit_room_with_select(
-    hass: HomeAssistant, device_of: str | None
+    hass: HomeAssistant, device_of: str | None, **settings
 ) -> tuple[list[RealLight], _GateSelect]:
     """Three real lights at 200; the light's select is on the device of one."""
     bulbs = await _bulbs(hass)
@@ -832,7 +832,9 @@ async def _lit_room_with_select(
     await setup_entries(
         hass,
         _regular(
-            turn_on_selection_entities=[SELECT], turn_on_selection_option="Bright"
+            turn_on_selection_entities=[SELECT],
+            turn_on_selection_option="Bright",
+            **settings,
         ),
     )
     await _call(hass, "turn_on", OUTER, brightness=200)
@@ -899,6 +901,82 @@ async def test_real_light_back_during_anothers_select_call_joins_its_re_send(
     assert select.selected == 1
     assert _sent(calls) == ([[R1, R2]], [])
     assert _lit(hass) == REALS
+
+
+async def _spin() -> None:
+    """Let the loop run while a select call is held, which settle would wait for."""
+    for _ in range(10):
+        await asyncio.sleep(0)
+
+
+async def _re_send_waiting(
+    hass: HomeAssistant,
+) -> tuple[list[RealLight], _GateSelect]:
+    """R2 is off by hand, and the re-send to R1, back off, waits for its select call."""
+    hass.states.async_set(HOLD, "off")
+    bulbs, select = await _lit_room_with_select(
+        hass,
+        R1,
+        timeout=5,
+        warn_duration=60,
+        warn_brightness=30,
+        keep_on_entities=[HOLD],
+    )
+    await _by_hand(hass, bulbs[1], on=False)
+    await _drop(hass, bulbs[0])
+    select.started.clear()
+    select.release.clear()
+    bulbs[0]._attr_available = True
+    bulbs[0]._attr_is_on = False
+    bulbs[0].async_write_ha_state()
+    await asyncio.wait_for(select.started.wait(), 2)
+    return bulbs, select
+
+
+async def _timer_runs_out(hass: HomeAssistant, freezer) -> None:
+    freezer.tick(timedelta(seconds=6))
+    async_fire_time_changed(hass)
+    await _spin()
+    assert _attrs(hass)["molight_state"] == STATE_WARN
+
+
+@pytest.mark.regular_virtual_light_only
+async def test_warning_during_a_re_sends_select_call_leaves_a_light_off_by_hand_off(
+    hass: HomeAssistant, freezer
+) -> None:
+    """A warning that starts while a re-send to another real light waits for its
+    select call does not light the one that was off by hand."""
+    _, select = await _re_send_waiting(hass)
+
+    await _timer_runs_out(hass, freezer)
+
+    assert R2 not in _lit(hass)
+    select.release.set()
+    await settle(hass)
+    assert R2 not in _lit(hass)
+
+
+@pytest.mark.regular_virtual_light_only
+async def test_look_sent_again_after_a_select_call_leaves_a_light_off_by_hand_off(
+    hass: HomeAssistant, freezer
+) -> None:
+    """A warning restored while a replaced re-send's select call runs leaves out
+    the real light that was off by hand, and so does the look sent again after."""
+    bulbs, select = await _re_send_waiting(hass)
+    # A dim by hand replaces the re-send, and its timer runs out.
+    bulbs[2]._attr_brightness = 120
+    bulbs[2].async_write_ha_state()
+    await _spin()
+    await _timer_runs_out(hass, freezer)
+    hass.states.async_set(HOLD, "on")
+    await _spin()
+    assert _attrs(hass)["molight_state"] == STATE_ACTIVE
+    assert R2 not in _lit(hass)
+
+    select.release.set()
+    await settle(hass)
+
+    assert R2 not in _lit(hass)
 
 
 # ---------------------------------------------------------------------------

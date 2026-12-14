@@ -709,6 +709,11 @@ def _look_groups(
     return list(groups.values())
 
 
+def _left_out(looks: dict[str, _Look | None] | None) -> list[str]:
+    """Return the members that a command's looks leave out."""
+    return [entity_id for entity_id, look in (looks or {}).items() if look is None]
+
+
 def _restored_looks(saved: Any) -> dict[str, _Look | None]:
     """Read per-member looks back from saved data; anything unparsable is dropped."""
     looks: dict[str, _Look | None] = {}
@@ -1232,6 +1237,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         # The lights were last sent a look while a select call still ran; its
         # preset may land on top, so the look is sent again once it ends.
         self._resend_after_select = False
+        # The members that look left out: sent again, it leaves them out too.
+        self._resend_leaves_out: list[str] = []
         # Set on removal: work still in flight then sends nothing.
         self._removed = False
         # The (turn-on, turn-off) trigger configs attached or being attached.
@@ -5419,9 +5426,13 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         one off while a turn-on waits for its selection to light it.
         """
         looks: dict[str, _Look | None] = {}
-        waiting = bool(self._waiting_turn_ons)
         for entity_id in self._lights:
             lit = self._member_is_lit(entity_id)
+            # A re-send to other members does not light this one.
+            waiting = any(
+                entity_id in self._member_resends.get(context_id, (entity_id,))
+                for context_id in self._waiting_turn_ons
+            )
             if (
                 lit is None
                 and not waiting
@@ -5705,6 +5716,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             )
         if members is None:
             self._resend_after_select = bool(self._waiting_turn_ons)
+            self._resend_leaves_out = _left_out(looks)
         transition_data = (
             {ATTR_TRANSITION: transition} if transition is not None else {}
         )
@@ -5914,6 +5926,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             )
         if members is None:
             self._resend_after_select = on and bool(self._waiting_turn_ons)
+            self._resend_leaves_out = _left_out(looks)
         # Set before the call: a member may answer inside it.
         if on or members is None:
             self._attr_is_on = on
@@ -6060,7 +6073,10 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             await self._set_stage_lights(*self._stage_look)
             return
         await self._set_lights(
-            True, brightness=self._attr_brightness, color=self._current_color()
+            True,
+            brightness=self._attr_brightness,
+            color=self._current_color(),
+            looks=dict.fromkeys(self._resend_leaves_out) or None,
         )
 
     async def _apply_turn_on_selection(self, context: Context) -> None:
