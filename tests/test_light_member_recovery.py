@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from homeassistant.config_entries import ConfigEntryDisabler
-from homeassistant.core import CoreState
+from homeassistant.core import Context, CoreState
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -31,6 +31,7 @@ from custom_components.molight.const import (
     STATE_STANDBY,
     STATE_WARN,
 )
+from custom_components.molight.light import ECHO_SETTLE_SECONDS
 
 from .conftest import (
     finish_startup,
@@ -453,6 +454,70 @@ async def test_follow_real_light_back_outside_the_window(
 
 
 @pytest.mark.regular_virtual_light_only
+@pytest.mark.parametrize(
+    ("on_by_hand", "attributes_between", "lit", "state"),
+    [
+        ([], False, [], STATE_IDLE),
+        ([0], False, [R1], STATE_ACTIVE),
+        ([], True, [], STATE_IDLE),
+    ],
+)
+async def test_follow_real_light_that_reports_off_before_it_boots_lit(
+    hass: HomeAssistant,
+    on_by_hand: list,
+    attributes_between: bool,
+    lit: list,
+    state: str,
+) -> None:
+    """Outside the window a real light that was off and boots lit is turned off
+    alone, also when it reports off first as it comes back."""
+    hass.states.async_set(WINDOW, "off")
+    bulbs = await _bulbs(hass)
+    await setup_entries(hass, _follow())
+    for index in on_by_hand:
+        await _by_hand(hass, bulbs[index], on=True, brightness=200)
+    await _drop(hass, bulbs[1])
+    calls = record_service_calls(hass)
+
+    await _back(hass, bulbs[1], on=False)
+    if attributes_between:
+        bulbs[1]._attr_extra_state_attributes = {"linkquality": 80}
+        bulbs[1].async_write_ha_state()
+        await settle(hass)
+    await _by_hand(hass, bulbs[1], on=True)
+
+    assert _sent(calls) == ([], [[R2]])
+    assert _lit(hass) == lit
+    assert _attrs(hass)["molight_state"] == state
+
+
+@pytest.mark.regular_virtual_light_only
+@pytest.mark.parametrize(
+    ("seconds", "by_user"), [(ECHO_SETTLE_SECONDS + 1, False), (0, True)]
+)
+async def test_follow_real_light_turned_on_after_it_came_back_off_stays_on(
+    hass: HomeAssistant, freezer, seconds: float, by_user: bool
+) -> None:
+    """An on that comes later than a boot would, or that names a user, is a person's
+    turn-on: outside the window it keeps the real light on."""
+    hass.states.async_set(WINDOW, "off")
+    bulbs = await _bulbs(hass)
+    await setup_entries(hass, _follow())
+    await _drop(hass, bulbs[1])
+    calls = record_service_calls(hass)
+
+    await _back(hass, bulbs[1], on=False)
+    await _tick(hass, freezer, seconds)
+    if by_user:
+        bulbs[1].async_set_context(Context(user_id="someone"))
+    await _by_hand(hass, bulbs[1], on=True)
+
+    assert calls == []
+    assert _lit(hass) == [R2]
+    assert _attrs(hass)["molight_state"] == STATE_ACTIVE
+
+
+@pytest.mark.regular_virtual_light_only
 async def test_follow_real_light_that_boots_lit_under_a_hold_stays_on(
     hass: HomeAssistant,
 ) -> None:
@@ -850,15 +915,15 @@ async def test_real_light_back_during_anothers_select_call_joins_its_re_send(
         ("regular", False, "on off", False, ([], [])),
         ("follow_inside", True, "off on", True, ([[R2]], [])),
         ("follow_inside", True, "on off", True, ([[R2]], [])),
-        ("follow_inside", False, "off on", True, ([], [])),
+        ("follow_inside", False, "off on", True, ([[R2]], [])),
         ("follow_inside", False, "on off", True, ([[R2]], [])),
         ("follow_outside", True, "off on", True, ([[R2]], [])),
         ("follow_outside", True, "on off", False, ([], [])),
-        ("follow_outside", False, "off on", True, ([], [])),
+        ("follow_outside", False, "off on", False, ([], [[R2]])),
         ("follow_outside", False, "on off", False, ([], [[R2]])),
         ("standby", True, "off on", True, ([[R2]], [])),
         ("standby", True, "on off", True, ([[R2]], [])),
-        ("standby", False, "off on", True, ([], [])),
+        ("standby", False, "off on", True, ([[R2]], [])),
         ("standby", False, "on off", True, ([[R2]], [])),
     ],
 )
@@ -870,8 +935,8 @@ async def test_real_light_that_reports_twice_as_it_comes_back(
     ends_on: bool,
     sent: tuple,
 ) -> None:
-    """The first report decides, and the second is a change like any other:
-    off then on is a real light turned on. No other one is commanded either way."""
+    """Off then on is judged as if the real light had come back on; on then off is
+    a change like any other. No other one is commanded either way."""
     hass.states.async_set(WINDOW, "off")
     hass.states.async_set(SETTINGS, "on")
     bulbs = await _bulbs(hass)

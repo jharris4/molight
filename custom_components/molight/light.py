@@ -1158,6 +1158,9 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         self._members_lit: set[str] = set()
         # Power last sent to each member that has not reported since.
         self._commanded_power: dict[str, bool] = {}
+        # What decided for each real light back as off (was lit, power sent,
+        # rebooted), while it has stayed off: it may report its boot just after.
+        self._back_as_off: dict[str, tuple[bool, bool | None, bool]] = {}
         # Members of each re-send to recovered members waiting for its selection.
         self._member_resends: dict[str, list[str]] = {}
         # Recovered members about to be sent the light's look in one command.
@@ -2734,6 +2737,11 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             # Read before this report replaces them.
             was_lit = entity_id in self._members_lit
             sent = self._commanded_power.get(entity_id)
+            back_as_off = (
+                self._back_as_off.get(entity_id)
+                if same_state
+                else self._back_as_off.pop(entity_id, None)
+            )
             if new_state.state in ("on", "off"):
                 self._members_seen.add(entity_id)
                 self._note_member(entity_id)
@@ -2773,6 +2781,24 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             lit = (
                 new_state.state == "on" and new_state.attributes.get("brightness") != 0
             )
+            if member_recovered:
+                if (
+                    new_state.state == "off"
+                    and "molight_state" not in new_state.attributes
+                ):
+                    self._back_as_off[entity_id] = (was_lit, sent, member_rebooted)
+            elif (
+                back_as_off is not None
+                and lit
+                and sent is None
+                and unprompted
+                and (new_state.last_changed - old_state.last_changed).total_seconds()
+                <= ECHO_SETTLE_SECONDS
+            ):
+                # Its own on just after it came back as off is what it booted
+                # into: judged as if it had come back on.
+                member_recovered = True
+                was_lit, sent, member_rebooted = back_as_off
             if (
                 self._owed is not None
                 and entity_id in self._owed.members

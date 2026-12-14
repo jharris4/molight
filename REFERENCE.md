@@ -567,6 +567,7 @@ What it was before it went `unavailable`, and what was sent to it meanwhile, dec
 - A real light that comes back on while the virtual light is on has its brightness and color mirrored without restarting the timer. While the virtual light is off it turns the light on with a fresh timer, also after a turn-off it missed: someone may have switched it on.
 - A real light first seen after startup, or enabled again after its entry was disabled, has no earlier state: only what was sent to it since counts.
 - A follow-mode real light is turned off when it boots lit outside its window (see [Schedule modes](#schedule-modes)), and at standby one that was on, or that comes back on, is sent the standby settings.
+- A real light that comes back off and reports on by itself within 3 seconds is treated as one that came back on. An on that names a user, or that comes later, is a manual turn-on.
 
 **Sensors and schedules that drop to `unavailable`**
 
