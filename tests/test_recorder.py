@@ -101,3 +101,22 @@ async def test_setup_attributes_are_not_recorded(
     occupancy = recorded["binary_sensor.test_occupancy"][-1]
     assert "latest_occupied_time" in occupancy.attributes
     assert "molight_state" in recorded["light.test_light"][-1].attributes
+
+
+async def test_turned_on_by_is_recorded(
+    recorder_mock, hass: HomeAssistant, light_entry: MockConfigEntry
+) -> None:
+    """History can show what turned a light on."""
+    start = dt_util.utcnow()
+    hass.states.async_set("light.living_room", "off")
+    await setup_entries(hass, light_entry)
+    await hass.services.async_call(
+        "light", "turn_on", {"entity_id": "light.test_light"}, blocking=True
+    )
+    await settle(hass)
+
+    await async_wait_recording_done(hass)
+    recorded = await hass.async_add_executor_job(
+        get_significant_states, hass, start, None, ["light.test_light"]
+    )
+    assert recorded["light.test_light"][-1].attributes["turned_on_by"] == "virtual"

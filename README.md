@@ -177,10 +177,12 @@ Every entry offers **Download diagnostics** in its menu on the MoLight page. The
 To see why a light did what it did, read these [attributes](https://github.com/jharris4/molight/blob/main/REFERENCE.md#attributes) in **Developer tools → States**:
 
 - `molight_state` on the virtual light: its [state-machine](https://github.com/jharris4/molight/blob/main/REFERENCE.md#state-machine) state.
+- `turned_on_by` on the virtual light: what turned it on this time.
 - `last_on_physical`, `last_on_virtual`, `last_on_occupancy`, `last_on_illuminance`, `last_on_door` and `last_on_turn_on_trigger` on the virtual light: when each source last turned it on.
 - `auto_off_held` on the virtual light: whether the Auto-off switch or a keep-on entity is holding automatic turn-offs.
 - `schedule_window_start`, `bright_forced_off` with `bright_resume_until` and, on a Virtual Scheduled Light, `active_settings`: the follow-mode window marker, whether going bright forced the light off and until when going dark resumes it, and which settings are active.
 - `latest_occupied_time`, `last_clear_false_detection` and `last_clear_unavailable` on an occupancy sensor: when the person was last seen, and whether the last clear was a false detection or an unavailable source.
 - `resolved_schedules` on a Virtual Combined Schedule Sensor: the Virtual Schedule Sensors it was built from.
+- `occupancy_sensor`, `schedule_sensor` and the other setup attributes on the virtual light, and `source_entity` or `trigger_sensors` on a sensor: what each is built from.
 - A Virtual Remote's **Last Action** sensor: the last binding it ran, and the button and click that fired it.
 - A virtual light's or occupancy sensor's **Events** entity: the last thing it did and why, which automations can also trigger on (see [Events](https://github.com/jharris4/molight/blob/main/REFERENCE.md#events)).

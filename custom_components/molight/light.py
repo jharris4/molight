@@ -1283,6 +1283,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         self._last_on_illuminance: datetime | None = None
         self._last_on_door: datetime | None = None
         self._last_on_turn_on_trigger: datetime | None = None
+        # The reason of the turned_on event that began this on-period.
+        self._turned_on_by: str | None = None
         # When this on-period last began a fresh timer (a hold released,
         # the door closed, a schedule end): an anchor like a turn-on's.
         self._fresh_timer_started: datetime | None = None
@@ -1467,6 +1469,9 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 if raw:
                     with contextlib.suppress(ValueError, TypeError):
                         setattr(self, f"_last_on_{source}", datetime.fromisoformat(raw))
+            # Kept only if the seed finds that on-period still running.
+            turned_on_by = last.attributes.get("turned_on_by")
+            self._turned_on_by = turned_on_by if isinstance(turned_on_by, str) else None
             # A marker only belongs to the follow schedule that set it. A
             # save that predates the schedule record is trusted.
             saved_schedule = last.attributes.get(ATTR_SCHEDULE_WINDOW_SCHEDULE)
@@ -2948,6 +2953,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 claim=claim and by_person,
                 touched=entity_id,
                 send_turned_on=claim and not startup_sighting,
+                found_on=startup_sighting,
                 by_person=by_person,
             )
             return
@@ -3265,6 +3271,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         claim: bool = True,
         touched: str | None = None,
         send_turned_on: bool = True,
+        found_on: bool = False,
         by_person: bool = True,
     ) -> None:
         """Handle a real light being turned on/off physically.
@@ -3273,7 +3280,9 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         claim is False for a turn-on that our own select call caused. touched is
         the real light that changed. send_turned_on is False when no person
         or other automation is known to have turned it on: our own select
-        call, or a member left on after a failed command. by_person is False for
+        call, or a member left on after a failed command. found_on is a real
+        light first seen on after a restart, whose on-period the restored or
+        the startup turned_on already names. by_person is False for
         a wrapped virtual light acting by itself, which the event says.
         """
         reason = REASON_PHYSICAL if by_person else REASON_WRAPPED
@@ -3299,9 +3308,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                     # Another real light of the same turn-on.
                     self.async_write_ha_state()
                     return
-            if send_turned_on and (
-                not self._attr_is_on or self._machine_state == STATE_STANDBY
-            ):
+            starts = not self._attr_is_on or self._machine_state == STATE_STANDBY
+            if send_turned_on and starts:
                 self._send_event(
                     EVENT_TURNED_ON,
                     reason=reason,
@@ -3310,6 +3318,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                     color=_color_data(color),
                     selection=None,
                 )
+            elif starts and not found_on:
+                self._turned_on_by = None  # no turned_on names this on-period
             if claim:
                 if send_turned_on:
                     self._last_on_physical = datetime.now(UTC)
@@ -5338,6 +5348,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             self._bright_resume_until = resume_until
         self._machine_state = STATE_IDLE
         self._attr_is_on = False
+        self._turned_on_by = None
         self._fresh_timer_started = None
         self._occupancy_lit_lights = False
         # A pending schedule end off only applies to the on-period it
@@ -5443,6 +5454,10 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         """Send what the light did to its Events entity."""
         if event_type in (EVENT_TURNED_ON, EVENT_TURNED_OFF):
             self._restored_on = False  # consumers know what the light did since
+        if event_type == EVENT_TURNED_OFF:
+            self._turned_on_by = None
+        elif event_type == EVENT_TURNED_ON and not attributes["standby"]:
+            self._turned_on_by = attributes["reason"]
         send_event(self.hass, self._entry_id, event_type, **attributes)
 
     def _send_blocked(self, trigger: str, reason: str) -> None:
@@ -5650,6 +5665,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         Without a standby color, an effect or warn stage's recolor is undone. reason
         says why, and is None for a re-send of the brightness the light is at.
         """
+        self._turned_on_by = None
         if reason is not None and self._attr_is_on:
             self._send_event(EVENT_TURNED_OFF, reason=reason, standby=True)
         elif reason is not None:
@@ -6097,6 +6113,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             )
         elif self._machine_state != STATE_IDLE and not self._in_warning():
             self.hass.async_create_task(self._auto_lights_on(force_selection=True))
+        elif self._machine_state == STATE_IDLE:
+            self._turned_on_by = None  # the light stays off after its turned_on
         self.async_write_ha_state()
 
     async def _resend_look_after_select(self) -> None:
@@ -6281,6 +6299,11 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             "molight_state": self._machine_state,
             "auto_off_held": self._held,
             "finishes_at": _fmt(self._finishes_at()),
+            "turned_on_by": (
+                self._turned_on_by
+                if self.is_on and self._machine_state != STATE_STANDBY
+                else None
+            ),
             "last_on_physical": _fmt(self._last_on_physical),
             "last_on_virtual": _fmt(self._last_on_virtual),
             "last_on_occupancy": _fmt(self._last_on_occupancy),
