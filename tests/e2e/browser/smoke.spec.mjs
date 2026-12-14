@@ -24,6 +24,22 @@ function visibleText(page, text) {
   return page.getByText(text, { exact: true }).filter({ visible: true }).last();
 }
 
+// A closed dialog goes back one history entry after its animation, which would
+// abort a page load started before then.
+async function dialogClosed(page) {
+  await page.waitForFunction(() => !history.state?.dialog);
+}
+
+async function closeDialog(page) {
+  await page.getByRole("button", { name: "Close", exact: true }).filter({ visible: true }).last().click();
+  await dialogClosed(page);
+}
+
+async function finishDialog(page) {
+  await page.getByRole("button", { name: /finish/i }).click();
+  await dialogClosed(page);
+}
+
 async function openAddFlow(page) {
   // Loading /add?domain= directly makes the integrations page handle the
   // route twice (firstUpdated and updated) and stack two confirmation
@@ -119,7 +135,7 @@ async function createScheduledLight(page) {
   await submit(page);
 
   await expect(page.getByText(/created configuration for Browser Scheduled/i)).toBeVisible();
-  await page.getByRole("button", { name: /finish/i }).click();
+  await finishDialog(page);
 }
 
 async function entryCard(page, name) {
@@ -152,7 +168,7 @@ async function editScheduledLight(page) {
   await fillTimeout(page, 63);
   await submit(page);
   await expect(page.getByText(/options successfully saved/i)).toBeVisible();
-  await page.getByRole("button", { name: /finish/i }).click();
+  await finishDialog(page);
   await expect((await entryCard(page, EDITED_LIGHT_NAME))).toBeVisible();
 }
 
@@ -167,7 +183,7 @@ async function expectStoredTimeouts(page, name, outside, inside) {
   await expectFlowTitle(page, "Inside-schedule settings");
   await expectTimeout(page, inside);
   // Close without saving.
-  await page.getByRole("button", { name: "Close", exact: true }).filter({ visible: true }).last().click();
+  await closeDialog(page);
   await expect(visibleText(page, "Inside-schedule settings")).toBeHidden();
 }
 
@@ -190,7 +206,7 @@ async function convert(page, menuChoice, entityLabel) {
   await expect(confirmation).toBeChecked();
   await submit(page);
   await expect(page.getByText(/converted 1 virtual light/i)).toBeVisible();
-  await page.getByRole("button", { name: "Close", exact: true }).filter({ visible: true }).last().click();
+  await closeDialog(page);
 }
 
 async function entityState(page, entityId) {
@@ -272,12 +288,12 @@ async function pickEntity(page, scope, label, entityName, { dispatch = false } =
 
 async function finishCreated(page, name) {
   await expect(page.getByText(new RegExp(`created configuration for ${name}`, "i"))).toBeVisible();
-  await page.getByRole("button", { name: /finish/i }).click();
+  await finishDialog(page);
 }
 
 async function closeAbort(page, pattern) {
   await expect(page.getByText(pattern)).toBeVisible();
-  await page.getByRole("button", { name: "Close", exact: true }).filter({ visible: true }).last().click();
+  await closeDialog(page);
 }
 
 async function startCreate(page, entityType) {
@@ -415,7 +431,7 @@ function standbyColor(standby) {
 async function saveOptions(page) {
   await submit(page);
   await expect(page.getByText(/options successfully saved/i)).toBeVisible();
-  await page.getByRole("button", { name: /finish/i }).click();
+  await finishDialog(page);
 }
 
 test("set and clear a standby brightness and color", async ({ page }) => {
@@ -442,7 +458,7 @@ test("set and clear a standby brightness and color", async ({ page }) => {
   standby = await openStandby(page, EDITED_LIGHT_NAME);
   await expect(standbyBrightness(page)).toHaveValue("");
   await expect(standbyColor(standby)).not.toHaveValue("#ff8000");
-  await page.getByRole("button", { name: "Close", exact: true }).filter({ visible: true }).last().click();
+  await closeDialog(page);
   await expect(visibleText(page, "Inside-schedule settings")).toBeHidden();
 });
 
