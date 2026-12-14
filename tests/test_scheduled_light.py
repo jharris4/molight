@@ -3532,3 +3532,38 @@ async def test_switch_state_into_a_blank_settings_set_with_presence_runs_no_time
     await settle(hass)
     assert hass.states.get(VIRTUAL).state == "on"
     assert not [c for c in calls if c["service"] == "turn_off"]
+
+
+@pytest.mark.asyncio
+async def test_start_boundary_out_of_a_blank_settings_set_starts_the_inside_timer(
+    hass: HomeAssistant, freezer
+) -> None:
+    """A light that a blank outside timeout kept on gets the inside timer at
+    the schedule start."""
+    hass.states.async_set(REAL, "off")
+    hass.states.async_set(SCHEDULE, "off")
+    await setup_entries(
+        hass,
+        make_scheduled_light_entry(
+            outside={CONF_TURN_OFF_TIMEOUT: None},
+            inside={CONF_TURN_OFF_TIMEOUT: 60},
+        ),
+    )
+    await hass.services.async_call(
+        "light", "turn_on", {"entity_id": VIRTUAL}, blocking=True
+    )
+    await settle(hass)
+    freezer.tick(timedelta(hours=1))
+    async_fire_time_changed(hass)
+    await settle(hass)
+
+    hass.states.async_set(SCHEDULE, "on")
+    await settle(hass)
+    freezer.tick(timedelta(seconds=59))
+    async_fire_time_changed(hass)
+    await settle(hass)
+    assert hass.states.get(VIRTUAL).state == "on"
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await settle(hass)
+    assert hass.states.get(VIRTUAL).state == "off"

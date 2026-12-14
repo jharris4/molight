@@ -1354,6 +1354,71 @@ async def test_blank_inside_timeout_keeps_a_raise_until_the_window_ends(
     assert hass.states.get(VIRTUAL).state == "off"
 
 
+@pytest.mark.asyncio
+async def test_keep_state_end_gives_a_raise_under_a_blank_timeout_the_outside_timer(
+    hass: HomeAssistant, freezer
+) -> None:
+    """A raise that no timer ended gets the outside settings' timer at the end."""
+    await _setup_porch(
+        hass,
+        _porch(
+            schedule_end_action=SCHEDULE_END_ACTION_KEEP,
+            inside={CONF_TURN_OFF_TIMEOUT: None},
+            outside={CONF_TURN_OFF_TIMEOUT: 300},
+        ),
+    )
+    await _set(hass, OCCUPANCY, "on")
+    await _set(hass, OCCUPANCY, "off")
+    await _tick(hass, freezer, 5 * 3600)
+    assert _attrs(hass)["brightness"] == RAISED
+
+    await _set(hass, SCHEDULE, "off")
+    assert hass.states.get(VIRTUAL).state == "on"
+    assert _attrs(hass)["molight_state"] == STATE_ACTIVE
+    await _tick(hass, freezer, 299)
+    assert hass.states.get(VIRTUAL).state == "on"
+    await _tick(hass, freezer, 2)
+    assert hass.states.get(VIRTUAL).state == "off"
+
+
+@pytest.mark.asyncio
+async def test_keep_state_end_into_brightness_resumes_a_raise_for_the_outside_timeout(
+    hass: HomeAssistant, freezer
+) -> None:
+    """A raise that no timer ended, cut short by the outside settings' bright
+    reading, resumes in the dark for the rest of their timeout."""
+    illuminance = "binary_sensor.yard_bright"
+    hass.states.async_set(illuminance, "on")
+    await _setup_porch(
+        hass,
+        _porch(
+            schedule_end_action=SCHEDULE_END_ACTION_KEEP,
+            inside={CONF_TURN_OFF_TIMEOUT: None},
+            outside={
+                CONF_TURN_OFF_TIMEOUT: 300,
+                CONF_ILLUMINANCE_SENSOR: illuminance,
+                CONF_ILLUMINANCE_MODE: ILLUMINANCE_MODE_CONTROL,
+            },
+        ),
+    )
+    await _set(hass, OCCUPANCY, "on")
+    await _set(hass, OCCUPANCY, "off")
+    await _tick(hass, freezer, 5 * 3600)
+
+    await _set(hass, SCHEDULE, "off")
+    assert hass.states.get(VIRTUAL).state == "off"
+    assert _attrs(hass)["bright_forced_off"] is True
+
+    await _tick(hass, freezer, 10)
+    await _set(hass, illuminance, "off")
+    assert hass.states.get(VIRTUAL).state == "on"
+    assert _attrs(hass)["molight_state"] == STATE_COUNTDOWN
+    await _tick(hass, freezer, 288)
+    assert hass.states.get(VIRTUAL).state == "on"
+    await _tick(hass, freezer, 3)
+    assert hass.states.get(VIRTUAL).state == "off"
+
+
 async def _member_reports_off(hass: HomeAssistant) -> None:
     """Report the member off under MoLight's last command context."""
     context = hass.data["standby_test_contexts"][-1]

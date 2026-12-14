@@ -2145,11 +2145,19 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             self.async_write_ha_state()
             return
 
+        # A blank timeout kept it on with no timer; these settings may run one.
+        no_timer = (
+            self._machine_state in (STATE_ACTIVE, STATE_COUNTDOWN)
+            and self._timer_unsub is None
+        )
         if (
             self._is_illuminance_bright()
             and self._illuminance_mode == ILLUMINANCE_MODE_CONTROL
             and not self._held
         ):
+            if no_timer:
+                # Going dark resumes the fresh timer that these settings start.
+                self._start_timer()
             self.hass.async_create_task(self._auto_lights_off())
             self._go_idle(bright_forced=True, reason=REASON_BRIGHT)
             return
@@ -2160,6 +2168,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             # The previous settings held the light indefinitely; the new ones
             # do not, so begin their turn-off timer now.
             self._machine_state = self._countdown_state()
+            self._start_timer()
+        elif no_timer:
             self._start_timer()
         self.async_write_ha_state()
 
