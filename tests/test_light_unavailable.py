@@ -2421,6 +2421,7 @@ async def test_follow_wrapped_light_reloaded_off_is_not_turned_on(
 
     calls = _record_calls(hass)
     hass.states.async_set(REAL, "off")
+    await settle(hass)
     assert await hass.config_entries.async_reload(inner_entry.entry_id)
     await settle(hass)
 
