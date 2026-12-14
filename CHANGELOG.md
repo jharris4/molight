@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-14
+
 ### Added
 
 - **Turn-on and turn-off triggers** on a light, built in Home Assistant's trigger
@@ -450,7 +452,8 @@ Initial release.
   with startup-specific handling for lights, occupancy and illuminance.
 - HACS and hassfest validation, CI, and a brand icon.
 
-[Unreleased]: https://github.com/jharris4/molight/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/jharris4/molight/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/jharris4/molight/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/jharris4/molight/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/jharris4/molight/compare/v1.9.1...v2.0.0
 [1.9.1]: https://github.com/jharris4/molight/compare/v1.9.0...v1.9.1
