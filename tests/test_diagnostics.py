@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from homeassistant.components.diagnostics import REDACTED
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.components.diagnostics import (
@@ -160,6 +161,84 @@ async def test_light_diagnostics_hold_its_triggers_and_their_entities(
     assert diag["references"]["input_boolean.in_bed"] == {
         "state": None,
         "molight_entry": None,
+    }
+
+
+@pytest.mark.asyncio
+# The download goes over HTTP, whose access log reads the real time zone.
+@pytest.mark.real_clock
+async def test_light_diagnostics_redact_a_webhook_id_and_a_location(
+    hass: HomeAssistant, hass_client
+) -> None:
+    """A trigger's webhook ID, and what places or identifies who it names."""
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, "webhook", {})
+    hass.states.async_set(REAL, "off")
+    hass.states.async_set("binary_sensor.settings_schedule", "off")
+    hass.states.async_set(
+        "person.anna",
+        "home",
+        {
+            "latitude": 1.0,
+            "longitude": 2.0,
+            "gps_accuracy": 5,
+            "user_id": "abc",
+            "friendly_name": "Anna",
+        },
+    )
+    hass.states.async_set(
+        "device_tracker.phone",
+        "home",
+        {"ip": "192.0.2.1", "mac": "00:00:5E:00:53:01", "source_type": "router"},
+    )
+    light = make_scheduled_light_entry(
+        lights=[REAL],
+        outside={
+            CONF_TURN_OFF_TIMEOUT: 60,
+            CONF_TURN_ON_TRIGGERS: [
+                {
+                    "platform": "state",
+                    "entity_id": ["person.anna", "device_tracker.phone"],
+                    "to": "home",
+                },
+                {
+                    "platform": "webhook",
+                    "webhook_id": "secret",
+                    "allowed_methods": ["POST"],
+                    "local_only": True,
+                },
+            ],
+        },
+    )
+    await setup_entries(hass, light)
+    await settle(hass)
+
+    diag = await get_diagnostics_for_config_entry(hass, hass_client, light)
+
+    webhook = diag["entry"]["data"]["outside_schedule_settings"][CONF_TURN_ON_TRIGGERS][
+        1
+    ]
+    assert webhook == {
+        "platform": "webhook",
+        "webhook_id": REDACTED,
+        "allowed_methods": ["POST"],
+        "local_only": True,
+    }
+    person = diag["references"]["person.anna"]
+    assert person["state"] == "home"
+    assert person["attributes"] == {
+        "latitude": REDACTED,
+        "longitude": REDACTED,
+        "gps_accuracy": REDACTED,
+        "user_id": REDACTED,
+        "friendly_name": "Anna",
+    }
+    tracker = diag["references"]["device_tracker.phone"]
+    assert tracker["state"] == "home"
+    assert tracker["attributes"] == {
+        "ip": REDACTED,
+        "mac": REDACTED,
+        "source_type": "router",
     }
 
 

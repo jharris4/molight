@@ -2,7 +2,8 @@
 
 The download holds the entry's data and options, the state of every entity it created
 and of every entity it references, those its triggers name included, and which other
-MoLight entries reference it.
+MoLight entries reference it. Webhook IDs, coordinates, network addresses, user IDs
+and access tokens are redacted.
 Home Assistant adds the integration's Repairs issues itself.
 """
 
@@ -11,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import valid_entity_id
 from homeassistant.helpers import entity_registry as er
 
@@ -31,6 +33,22 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
+# A webhook trigger's secret, and what places or identifies a person or tracker.
+_TO_REDACT = frozenset(
+    {
+        "webhook_id",
+        "latitude",
+        "longitude",
+        "gps_accuracy",
+        "altitude",
+        "ip",
+        "mac",
+        "user_id",
+        "access_token",
+        "entity_picture",
+    }
+)
+
 
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry
@@ -50,7 +68,7 @@ async def async_get_config_entry_diagnostics(
         for other in others
         for reg_entry in er.async_entries_for_config_entry(registry, other.entry_id)
     }
-    return {
+    payload = {
         "entry": {
             **_summary(entry),
             "state": entry.state.value,
@@ -85,6 +103,7 @@ async def async_get_config_entry_diagnostics(
         ],
         "runtime": dict(hass.data.get(DOMAIN, {}).get(entry.entry_id, {})),
     }
+    return async_redact_data(payload, _TO_REDACT)
 
 
 def _trigger_entity_ids(cfg: Mapping[str, Any]) -> Iterator[str]:
