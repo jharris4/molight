@@ -1063,6 +1063,32 @@ async def test_virtual_turn_on_while_a_member_is_unreadable_sets_what_it_is_sent
 
 
 @pytest.mark.asyncio
+async def test_unreadable_member_that_missed_the_restore_is_sent_it_alone(
+    hass: HomeAssistant, freezer, virtual_light_behavior_variant
+) -> None:
+    """A member switched off since the new on-period began stays off when the
+    unreadable one reports."""
+    third = "light.real_3"
+    _, real, calls = await _restart_mid_warn(
+        hass, freezer, {REAL: "placeholder", REAL2: "on", third: "on"}
+    )
+    await hass.services.async_call(
+        "light", "turn_on", {"entity_id": VIRTUAL, "brightness": 128}, blocking=True
+    )
+    await settle(hass)
+    real.load(REAL2, "off")
+    await settle(hass)
+    calls.clear()
+
+    real.load(REAL, "on", brightness=WARN)
+    await settle(hass)
+    (call,) = _turn_ons(calls)
+    assert call["entity_id"] == [REAL]
+    assert call["brightness"] == 128
+    assert hass.states.get(REAL2).state == "off"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("how", ["restart", "crash"])
 async def test_owed_pre_warning_look_survives_a_second_restart(
     hass: HomeAssistant, freezer, virtual_light_behavior_variant, how: str
@@ -1192,13 +1218,9 @@ async def test_turn_on_before_the_seed_leaves_no_end_owed_to_an_unreadable_membe
 
     real.load(REAL, late)
     await settle(hass)
-    # Follow mode matches a member back from unavailable to its schedule.
-    rebooted = mode == "follow" and boot == "unavailable"
-    assert light_targets(calls, "turn_off") == (
-        [[REAL]] if rebooted and late == "on" else []
-    )
-    assert hass.states.get(REAL).state == ("off" if rebooted else "on")
-    assert _state(hass).state == ("off" if rebooted else "on")
+    assert light_targets(calls, "turn_off") == []
+    assert hass.states.get(REAL).state == "on"
+    assert _state(hass).state == "on"
 
 
 @pytest.mark.asyncio

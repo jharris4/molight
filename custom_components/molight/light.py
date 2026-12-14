@@ -88,7 +88,7 @@ Standby (Virtual Scheduled Light inside-schedule settings only)
   - Leaving the inside settings while at standby hands the light to the At
     schedule end field: turn off, switch state, or keep state (a fresh timer).
   - A restart puts a light that was at standby back there, and a member
-    back from unavailable is re-sent the standby settings.
+    back from unavailable that was on, or is, is re-sent the standby settings.
 
 Occupancy turn-on by the light's own system (occupancy_turn_on)
   - own_system: an occupancy edge on an idle light opens a 1 s wait; a
@@ -1158,6 +1158,10 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         self._members_lit: set[str] = set()
         # Power last sent to each member that has not reported since.
         self._commanded_power: dict[str, bool] = {}
+        # Members of each re-send to recovered members waiting for its selection.
+        self._member_resends: dict[str, list[str]] = {}
+        # Recovered members about to be sent the light's look in one command.
+        self._resend_batch: list[str] | None = None
         # Judgments of failed group commands waiting for a slow member's reply.
         self._failed_command_unsubs: set[CALLBACK_TYPE] = set()
         # Virtual lights inside member light groups, and what they last did:
@@ -2727,6 +2731,9 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 event.context
             )
             member_seen = entity_id in self._members_seen
+            # Read before this report replaces them.
+            was_lit = entity_id in self._members_lit
+            sent = self._commanded_power.get(entity_id)
             if new_state.state in ("on", "off"):
                 self._members_seen.add(entity_id)
                 self._note_member(entity_id)
@@ -2758,11 +2765,6 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 and old_state is not None
                 and (member_seen or not old_state.attributes.get(ATTR_RESTORED))
             )
-            # Standby was sent while this member was still loading, so its
-            # first state is not a manual off either.
-            resend = member_rebooted or (
-                member_recovered and self._machine_state == STATE_STANDBY
-            )
             own_context = event.context.id in self._self_context_ids
             # A report that no user or automation is named for: the member's own.
             unprompted = (
@@ -2777,6 +2779,17 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 and self._settle_owed(entity_id, lit=lit)
             ):
                 return
+            action = (
+                self._recovered_action(
+                    new_state,
+                    was_lit=was_lit,
+                    sent=sent,
+                    rebooted=member_rebooted,
+                    lit=lit,
+                )
+                if member_recovered
+                else None
+            )
             if self._is_own_echo(
                 entity_id,
                 old_state,
@@ -2784,26 +2797,21 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 own_context=own_context,
                 unprompted=unprompted,
             ):
-                # A member back at the brightness that an unanswered command asked for
-                # may still have lost its selection: re-send like any other.
-                if resend and self._machine_state in (STATE_STANDBY, STATE_SCHEDULED):
-                    self._match_recovered_member()
-                elif (
-                    member_recovered
-                    and not lit
-                    and not own_context
-                    and self._machine_state != STATE_IDLE
-                ):
-                    # A late reply on at brightness 0 still counts as off.
-                    self._resend_on_settings()
+                # A member back as an unanswered command asked may still have lost
+                # its selection; our own command's reply (on at brightness 0) has not.
+                if action is not None and (lit or not own_context):
+                    self._apply_recovered(action, entity_id, new_state)
                 return  # echo of our own service call; call sites manage state
             # A member that our own select call changed was not physically changed.
             claim = not (
                 event.context.id in self._waiting_turn_ons
                 or self._selecting_on_device_of(entity_id, event.context)
             )
+            # Whatever a wrapped virtual light comes back as is its own doing.
             by_person = not (
-                group_by_itself or _wrapped_light_acted_by_itself(old_state, new_state)
+                group_by_itself
+                or (member_recovered and "molight_state" in new_state.attributes)
+                or _wrapped_light_acted_by_itself(old_state, new_state)
             )
             if not claim and lit and self._turn_on_waiting():
                 # Lit by the selection of a turn-on about to be sent, which
@@ -2831,15 +2839,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                     # Turned off physically while a stage had it blinked off.
                     self._go_idle(manual=True, reason=REASON_PHYSICAL)
                 return
-            if resend and self._match_recovered_member():
-                return
-            if member_recovered and not lit and self._turn_on_waiting():
-                # A member that comes back not lit while a turn-on waits for its
-                # selection is no off: the turn-on is about to light this member.
-                return
-            if member_recovered and not lit and self._machine_state != STATE_IDLE:
-                # Nor while the light is on: the member missed its command.
-                self._resend_on_settings()
+            if action is not None:
+                self._apply_recovered(action, entity_id, new_state)
                 return
             if (
                 member_recovered
@@ -3154,6 +3155,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                     True,
                     brightness=self._attr_brightness,
                     color=self._current_color() or owed.look[1],
+                    members=[entity_id],
                 )
             self.hass.async_create_task(task)
             handled = True
@@ -4268,75 +4270,177 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 )
                 self.async_write_ha_state()
 
-    def _match_recovered_member(self) -> bool:
-        """Make a member back from unavailable match a follow schedule.
+    def _whole_turn_on_waiting(self) -> bool:
+        """Return True while a turn-on for every member waits for its selection."""
+        return any(
+            not self._overtaken(waiting)
+            for context_id, waiting in self._waiting_turn_ons.items()
+            if context_id not in self._member_resends
+        )
 
-        A member back from unavailable (a reboot or a reload) reports whatever
-        it booted into, which is not a person's change: the schedule decides
-        on/off and its settings are re-sent. Returns False when there is no
-        valid follow schedule to
-        follow, or a hold would suppress the off. A light at standby
-        is re-sent its standby settings the same way.
+    def _recovered_action(
+        self,
+        new_state: State,
+        *,
+        was_lit: bool,
+        sent: bool | None,
+        rebooted: bool,
+        lit: bool,
+    ) -> str | None:
+        """Decide what a member back from unavailable, or first seen, is sent.
+
+        What it showed before (was_lit) and the power sent to it since
+        (sent) decide, not whether the light is on. Returns "resend" (the
+        light's look), "off", "window" (its follow window's settings, which
+        turn the light on), "nothing" (the report changes nothing) or None,
+        for a report handled like any other. Each command goes to that
+        member alone. A wrapped virtual light is only sent a command it
+        missed; a member first seen is only matched to standby.
         """
+        on_now = self._machine_state != STATE_IDLE
+        expected = was_lit if sent is None else sent
+        if self._whole_turn_on_waiting():
+            # That turn-on is about to light every member.
+            return None if lit else "nothing"
+        if "molight_state" in new_state.attributes:
+            if not lit and on_now and sent:
+                return "resend"
+            if not lit and on_now and not expected:
+                return "nothing"
+            if lit and not on_now and sent is False:
+                return "off"
+            return None
+        if not lit:
+            if not on_now:
+                return None
+            return "resend" if expected else "nothing"
         if self._machine_state == STATE_STANDBY:
-            self._enter_standby(
-                self._auto_on_transition, selection=True, force_selection=True
-            )
-            return True
-        if self._schedule_mode != SCHEDULE_MODE_FOLLOW or not self._schedule_sensor:
-            return False
+            return "resend"
+        if (
+            not rebooted
+            or self._schedule_mode != SCHEDULE_MODE_FOLLOW
+            or not self._schedule_sensor
+        ):
+            return None
         sched = self.hass.states.get(self._schedule_sensor)
         if sched is None or sched.state not in ("on", "off"):
-            return False
-        if sched.state == "off":
-            if self._held and self._attr_is_on:
-                return False
-            if not self._all_lights_off():
-                self.hass.async_create_task(self._auto_lights_off())
-            if self._machine_state != STATE_IDLE:
-                self._go_idle(reason=REASON_SCHEDULE_END)
-            return True
-        self._schedule_window_applied = sched.attributes.get("current_window_start")
-        # An off light is turned on to match the schedule: a new on-period.
-        reason = None if self._is_lit() else REASON_SCHEDULE_START
-        self._machine_state = STATE_SCHEDULED
-        self._cancel_timer()
-        self._forget_warning()
-        # The member may already be on (booted lit): re-send the settings and
-        # the turn-on selection regardless.
-        self.hass.async_create_task(
-            self._auto_lights_on(force_selection=True, reason=reason)
-        )
-        self.async_write_ha_state()
-        return True
+            return None
+        if sched.state == "on":
+            return "resend" if on_now else "window"
+        # Whatever a member that was off booted into is no manual turn-on.
+        if expected or (self._held and self._attr_is_on):
+            return None
+        return "off"
 
-    def _resend_on_settings(self) -> None:
-        """Send the current brightness and color again, with the turn-on selection.
+    def _apply_recovered(self, action: str, entity_id: str, new_state: State) -> None:
+        """Send a recovered member what _recovered_action decided."""
+        if action == "off":
+            self._send_later(
+                self._set_lights(
+                    False, transition=self._auto_off_transition, members=[entity_id]
+                )
+            )
+        elif action == "window":
+            sched = self.hass.states.get(self._schedule_sensor)
+            self._schedule_window_applied = sched.attributes.get("current_window_start")
+            selection = self._selection_reaches(entity_id)
+            self._send_event(
+                EVENT_TURNED_ON,
+                reason=REASON_SCHEDULE_START,
+                standby=False,
+                brightness=self._auto_on_brightness,
+                color=_event_color(self._auto_on_color),
+                selection=self._selection_to_apply() if selection else None,
+            )
+            self._machine_state = STATE_SCHEDULED
+            self._cancel_timer()
+            self._attr_is_on = True
+            self._mirror_member(new_state)
+            self._send_later(
+                self._set_lights(
+                    True,
+                    brightness=self._auto_on_brightness,
+                    transition=self._auto_on_transition,
+                    color=self._auto_on_color,
+                    apply_turn_on_selection=selection,
+                    force_selection=True,
+                    members=[entity_id],
+                )
+            )
+        elif action == "resend":
+            for context_id, members in self._member_resends.items():
+                if not self._overtaken(self._waiting_turn_ons[context_id]):
+                    # That re-send's select call is running: it takes this member too.
+                    if entity_id not in members:
+                        members.append(entity_id)
+                    return
+            if self._resend_batch is None:
+                self._resend_batch = []
+                self._send_later(self._resend_to_recovered())
+            if entity_id not in self._resend_batch:
+                self._resend_batch.append(entity_id)
 
-        Every member gets them, so one reporting in while the select call
-        runs is lit too. A stage that blinks the lights off has none to send.
+    def _send_later(self, command: Coroutine[Any, Any, Any]) -> None:
+        """Send a recovered member's command once its report has been written.
+
+        A wrapped virtual light answers inside the call, and Home Assistant
+        would then write the state it was reporting over that answer.
         """
-        # The stage running decides, not the newly active settings.
+        self.hass.async_create_task(command, eager_start=False)
+
+    async def _resend_to_recovered(self) -> None:
+        """Send the members that came back together the look the light shows.
+
+        One command and one select call for all of them. During a stage the
+        stage is sent, and a stage that blinks the lights off has none to
+        send; at standby, the standby settings.
+        """
+        members, self._resend_batch = self._resend_batch or [], None
+        if self._removed or self._machine_state == STATE_IDLE:
+            return
         if self._in_warning() and self._stage_look and not self._stage_look[0]:
             return
+        selection = any(self._selection_reaches(member) for member in members)
         brightness, color = self._attr_brightness, self._current_color()
         looks = None
-        if self._in_warning():
-            # During a stage the stage is what is sent; should the warning
-            # end while the select call runs, this is the look restored.
+        if self._machine_state == STATE_STANDBY:
+            brightness = self._standby_brightness
+            color = self._standby_color or color
+        elif self._in_warning() and self._stage_look is not None:
+            if not selection:
+                await self._set_stage_lights(*self._stage_look, members=members)
+                return
+            # Should the warning end while the select call runs, this is
+            # the look restored.
             brightness, color = self._pre_warn_brightness, self._pre_warn_color
             looks = self._own_looks()
-        self.hass.async_create_task(
-            self._set_lights(
-                True,
-                brightness=brightness,
-                transition=self._auto_on_transition,
-                color=color,
-                apply_turn_on_selection=True,
-                force_selection=True,
-                looks=looks,
-            )
+        await self._set_lights(
+            True,
+            brightness=brightness,
+            transition=self._auto_on_transition,
+            color=color,
+            apply_turn_on_selection=selection,
+            force_selection=True,
+            members=members,
+            mirror=False,
+            looks=looks,
         )
+
+    def _selection_reaches(self, entity_id: str) -> bool:
+        """Return True when a turn-on selection entity is on this member's device.
+
+        One on no device may set any member, so it counts for each of them.
+        """
+        registry = er.async_get(self.hass)
+        member = registry.async_get(entity_id)
+        device_id = member.device_id if member is not None else None
+        for select_entity in self._turn_on_selection_entities:
+            entry = registry.async_get(select_entity)
+            if entry is None or entry.device_id is None:
+                return True
+            if entry.device_id == device_id:
+                return True
+        return False
 
     def _forget_ended_follow_window(self) -> None:
         """Drop the marker of a schedule window that ended, once the lights are off.
@@ -5157,6 +5261,10 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         self._cancel_timer()
         self._command_generation += 1
         self._resend_after_select = False
+        # A turn-on that a member never answered ends with the on-period.
+        self._commanded_power = {
+            member: on for member, on in self._commanded_power.items() if not on
+        }
         if manual:
             self._last_off_manual = datetime.now(UTC)
             self._manual_off_cleared = False
@@ -5288,6 +5396,16 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         waiting = bool(self._waiting_turn_ons)
         for entity_id in self._lights:
             lit = self._member_is_lit(entity_id)
+            if (
+                lit is None
+                and not waiting
+                and entity_id in self._members_seen
+                and entity_id not in self._members_lit
+                and not self._commanded_power.get(entity_id)
+            ):
+                # Unavailable, and off when last read: a stage leaves it out.
+                looks[entity_id] = None
+                continue
             if (
                 lit is None
                 or self._awaited_power(entity_id) is not None
@@ -5533,12 +5651,13 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         transition: float | None = None,
         color: dict | None = None,
         looks: dict[str, _Look | None] | None = None,
+        members: list[str] | None = None,
     ) -> None:
         """Drive the real lights for an effect or warn stage.
 
         The virtual light stays logically on. Brightness 0 blinks the real
         lights off (any stage color is moot then). looks overrides the
-        stage per member, as for _set_lights.
+        stage per member, and members limits it to some, as for _set_lights.
         """
         if self._removed:
             return
@@ -5546,7 +5665,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         self._drop_member_cycles()
         context = Context()
         self._self_context_ids.append(context.id)
-        groups = _look_groups(self._lights, brightness, color, looks)
+        lights = self._lights if members is None else members
+        groups = _look_groups(lights, brightness, color, looks)
         for group, group_brightness, group_color in groups:
             self._commanded_power.update(dict.fromkeys(group, bool(group_brightness)))
             self._expect_echo(
@@ -5554,10 +5674,11 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 group_brightness or None,
                 group_color,
                 transition,
-                None if group == self._lights else group,
+                None if members is None and group == self._lights else group,
                 context_id=context.id,
             )
-        self._resend_after_select = bool(self._waiting_turn_ons)
+        if members is None:
+            self._resend_after_select = bool(self._waiting_turn_ons)
         transition_data = (
             {ATTR_TRANSITION: transition} if transition is not None else {}
         )
@@ -5656,7 +5777,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         automatic turn-on at the auto-on or standby brightness (auto_brightness) also
         overtakes an older automatic one still waiting, so the brightness chosen
         last is the one the lights end at. members limits the command to some
-        of the real lights; without mirror, the virtual light does not report
+        of the real lights, and an off to some leaves the virtual light as it
+        is; without mirror, the virtual light does not report
         the brightness and color it names. looks gives some real lights a
         brightness and color of their own, or leaves one out (None).
         """
@@ -5680,7 +5802,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 self._owed.member_looks = {}
         context = Context()
         self._self_context_ids.append(context.id)
-        if not on or virtual:
+        if (not on and members is None) or virtual:
             self._command_generation += 1
         generation = self._command_generation
         if on and auto_brightness:
@@ -5696,6 +5818,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 self._turn_on_select_devices(),
             )
             self._waiting_turn_ons[context.id] = waiting
+            if members is not None:
+                self._member_resends[context.id] = members
             # Reported on, at the brightness asked for, while the select call
             # runs; a re-send during a stage leaves the stage reported.
             if virtual or not self._in_warning():
@@ -5715,6 +5839,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 raise
             finally:
                 self._waiting_turn_ons.pop(context.id, None)
+                self._member_resends.pop(context.id, None)
             if self._overtaken(waiting):
                 # An off, a newer virtual command, a newer auto-on or standby
                 # brightness or a physical change landed while the select call was
@@ -5737,6 +5862,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                     stage_transition,
                     stage_color or color,
                     stage_looks,
+                    members=members,
                 )
                 return False
         if self._drop_member_cycles() and members is not None:
@@ -5763,7 +5889,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         if members is None:
             self._resend_after_select = on and bool(self._waiting_turn_ons)
         # Set before the call: a member may answer inside it.
-        self._attr_is_on = on
+        if on or members is None:
+            self._attr_is_on = on
         for group, group_brightness, group_color in groups:
             service_data: dict = {"entity_id": group}
             if transition is not None:

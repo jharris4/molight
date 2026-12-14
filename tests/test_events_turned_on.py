@@ -538,13 +538,15 @@ async def test_a_restart_turning_off_a_light_found_on_fires_both(hass) -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.regular_virtual_light_only
-@pytest.mark.parametrize("turned_off", [True, False])
+@pytest.mark.parametrize(
+    ("turned_off", "back"), [(True, "on"), (True, "off"), (False, "off")]
+)
 async def test_a_member_back_from_unavailable_inside_a_follow_window(
-    hass, turned_off: bool
+    hass, turned_off: bool, back: str
 ) -> None:
-    """A light turned off inside its follow window is turned on again when a
-    member comes back from unavailable: a new on-period. A light still on
-    continues its on-period."""
+    """A light turned off inside its follow window is turned on again by a
+    member that comes back from unavailable as on: a new on-period. One that
+    comes back off changes nothing, and a light still on continues its on-period."""
     records = await _setup(
         hass,
         make_light_entry(
@@ -566,11 +568,12 @@ async def test_a_member_back_from_unavailable_inside_a_follow_window(
 
     hass.states.async_set(REAL, "unavailable")
     await settle(hass)
-    hass.states.async_set(REAL, "off")
+    hass.states.async_set(REAL, back)
     await settle(hass)
 
-    assert hass.states.get(VIRTUAL).state == "on"
-    assert records == ([_turned_on(REASON_SCHEDULE_START)] if turned_off else [])
+    relit = turned_off and back == "on"
+    assert hass.states.get(VIRTUAL).state == ("off" if turned_off != relit else "on")
+    assert records == ([_turned_on(REASON_SCHEDULE_START)] if relit else [])
 
 
 @pytest.mark.asyncio

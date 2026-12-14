@@ -329,7 +329,8 @@ async def test_real_light_reporting_in_off_while_off_sends_nothing(
 async def test_one_of_two_real_lights_reporting_in_off_is_turned_on_again(
     hass: HomeAssistant,
 ) -> None:
-    """A member that comes back off beside one still on gets the settings again."""
+    """A member that comes back off beside one still on gets the settings
+    again, and it alone."""
     calls = _record_calls(hass)
     await setup_entries(hass, make_light_entry(lights=[REAL, REAL2]))
     hass.states.async_set(REAL, "on", {"brightness": 150})
@@ -345,7 +346,7 @@ async def test_one_of_two_real_lights_reporting_in_off_is_turned_on_again(
     assert _state(hass).attributes["molight_state"] == STATE_ACTIVE
     on_calls = _real_calls(calls, "turn_on")
     assert len(on_calls) == 1
-    assert set(on_calls[0]["entity_id"]) == {REAL, REAL2}
+    assert on_calls[0]["entity_id"] == [REAL]
     assert on_calls[0]["brightness"] == 150
 
 
@@ -2242,16 +2243,11 @@ async def test_follow_member_comes_back_off_outside_window_sends_nothing(
 
 @pytest.mark.asyncio
 @pytest.mark.regular_virtual_light_only
-async def test_follow_virtual_on_outside_window_is_lost_on_a_member_reboot(
+async def test_follow_virtual_on_outside_window_survives_a_member_reboot(
     hass: HomeAssistant,
 ) -> None:
-    """A virtual turn-on outside the window does not survive a member coming
-    back from unavailable.
-
-    A member back from unavailable cannot be told apart from a boot-lit strip, so the
-    schedule wins; a virtual turn-on while the member stays connected is an
-    ordinary off → on edge and is untouched.
-    """
+    """A virtual turn-on outside the window survives a member coming back
+    from unavailable: the member was sent a turn-on, so it is no boot-lit strip."""
     hass.states.async_set(SCHED, "off")
     hass.states.async_set(REAL, "off")
     await setup_entries(
@@ -2269,21 +2265,17 @@ async def test_follow_virtual_on_outside_window_is_lost_on_a_member_reboot(
     await settle(hass)
 
     state = _state(hass)
-    assert state.state == "off"
-    assert state.attributes["molight_state"] == STATE_IDLE
+    assert state.state == "on"
+    assert state.attributes["molight_state"] == STATE_ACTIVE
 
 
 @pytest.mark.asyncio
 @pytest.mark.regular_virtual_light_only
-async def test_follow_manual_off_mid_window_is_lost_on_a_member_reboot(
+async def test_follow_manual_off_mid_window_survives_a_member_reboot(
     hass: HomeAssistant,
 ) -> None:
-    """A manual off mid-window does not survive a member coming back from
-    unavailable either.
-
-    Contrast test_schedule_briefly_unavailable_respects_manual_off: there the *schedule*
-    was briefly unavailable and the member's off was observed directly, so it stands.
-    """
+    """A manual off mid-window survives a member that comes back from
+    unavailable as off, as it does the schedule being briefly unavailable."""
     hass.states.async_set(SCHED, "on", {"current_window_start": MARKER})
     await setup_entries(
         hass, make_light_entry(schedule=SCHED, schedule_mode=SCHEDULE_MODE_FOLLOW)
@@ -2306,8 +2298,8 @@ async def test_follow_manual_off_mid_window_is_lost_on_a_member_reboot(
     await settle(hass)
 
     state = _state(hass)
-    assert state.state == "on"
-    assert state.attributes["molight_state"] == STATE_SCHEDULED
+    assert state.state == "off"
+    assert state.attributes["molight_state"] == STATE_IDLE
 
 
 async def _start_with_unreadable_member(
@@ -2407,9 +2399,11 @@ async def test_follow_member_back_from_unavailable_after_startup_is_matched(
 
 @pytest.mark.asyncio
 @pytest.mark.regular_virtual_light_only
-async def test_follow_member_entry_reload_is_matched(hass: HomeAssistant) -> None:
-    """Reloading the config entry of a member that is itself a virtual light
-    goes through HA's placeholder and is matched to the window."""
+async def test_follow_wrapped_light_reloaded_off_is_not_turned_on(
+    hass: HomeAssistant,
+) -> None:
+    """A wrapped virtual light whose bulb was switched off is not turned on
+    again when its entry reloads: the window does not undo the manual off."""
     inner_entry = make_light_entry(name="Inner", lights=[REAL])
     hass.states.async_set(SCHED, "on", {"current_window_start": MARKER})
     hass.states.async_set(REAL, "off")
@@ -2431,27 +2425,19 @@ async def test_follow_member_entry_reload_is_matched(hass: HomeAssistant) -> Non
     await settle(hass)
 
     state = _state(hass)
-    assert state.state == "on"
-    assert state.attributes["molight_state"] == STATE_SCHEDULED
-    assert [
-        d["service_data"]["entity_id"]
-        for d in calls
-        if d["domain"] == "light"
-        and d["service"] == "turn_on"
-        and d["service_data"]["entity_id"] == ["light.inner"]
-    ] == [["light.inner"]]
+    assert state.state == "off"
+    assert state.attributes["molight_state"] == STATE_IDLE
+    assert state.attributes["last_off_manual"] is not None
+    assert _real_calls(calls, "turn_on") == []
 
 
 @pytest.mark.asyncio
 @pytest.mark.regular_virtual_light_only
-async def test_follow_one_of_two_members_coming_back_off_turns_all_on_again(
+async def test_follow_one_of_two_members_coming_back_off_is_turned_on_again(
     hass: HomeAssistant,
 ) -> None:
-    """One of two member lights coming back off mid-window is turned on again.
-
-    Previously nothing happened: the sibling still on meant the virtual light
-    never saw an off, and the off member stayed off until the next window.
-    """
+    """One of two member lights coming back off mid-window is turned on
+    again, and it alone: it was on before, so it missed nothing but its boot."""
     calls = _record_calls(hass)
     hass.states.async_set(SCHED, "on", {"current_window_start": MARKER})
     await setup_entries(
@@ -2474,7 +2460,7 @@ async def test_follow_one_of_two_members_coming_back_off_turns_all_on_again(
     assert _state(hass).attributes["molight_state"] == STATE_SCHEDULED
     on_calls = _real_calls(calls, "turn_on")
     assert len(on_calls) == 1
-    assert set(on_calls[0]["entity_id"]) == {REAL, REAL2}
+    assert on_calls[0]["entity_id"] == [REAL]
 
 
 @pytest.mark.asyncio

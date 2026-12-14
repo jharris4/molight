@@ -3575,7 +3575,7 @@ async def test_named_command_to_the_strip_replaces_a_waiting_re_send(
         assert state.attributes["last_on_physical"] is not None
         assert (light.brightness, other.brightness) == (PRESET_BRIGHTNESS, 200)
     else:
-        assert light_targets(commands, "turn_on") == [["light.ambient", "light.other"]]
+        assert light_targets(commands, "turn_on") == [["light.ambient"]]
         assert state.attributes["last_on_physical"] is None
         assert (light.brightness, other.brightness) == (200, 200)
 

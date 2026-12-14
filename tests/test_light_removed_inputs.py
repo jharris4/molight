@@ -720,9 +720,10 @@ async def test_light_whose_last_lit_real_lights_entry_is_disabled_is_off(
     boots_on = False
     await hass.config_entries.async_set_disabled_by(hardware.entry_id, None)
     await settle(hass)
-    # Lit, the virtual light sends the one that missed its command back on.
-    assert hass.states.get(MEMBER).state == ("on" if others == "lit" else "off")
+    # Enabled again it is first seen: nothing was sent to it since.
+    assert hass.states.get(MEMBER).state == "off"
     assert other.is_on == (others == "lit")
+    assert calls == []
 
 
 @pytest.mark.parametrize("how", ["deleted", "disabled"])

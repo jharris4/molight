@@ -30,8 +30,10 @@ from custom_components.molight.const import (
 )
 
 from .conftest import (
+    light_targets,
     make_light_entry,
     make_scheduled_light_entry,
+    record_service_calls,
     settle,
     setup_entries,
 )
@@ -890,3 +892,52 @@ async def test_inner_light_lit_by_its_sensor_keeps_the_outer_standby_suppressed(
     assert hass.states.get(OUTER).state == "off"
     assert hass.states.get(REAL).state == "off"
     assert _attrs(hass, OUTER)["standby_suppressed"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("how", ["reload", "options_edit"])
+@pytest.mark.parametrize("kind", ["regular", "scheduled"])
+async def test_reloading_an_inner_light_that_is_off_lights_nothing(
+    hass: HomeAssistant, kind: str, how: str
+) -> None:
+    """One inner light is on, so the outer light is. The entry of another, off,
+    is reloaded: it comes back off and every other light stays as it was."""
+    hass.states.async_set(SCHEDULE, "on")
+    inners = []
+    for n in range(1, 4):
+        await add_real(hass, RealLight(f"real_{n}"))
+        inners.append(
+            make_light_entry(name=f"Inner {n}", lights=[f"light.real_{n}"], timeout=600)
+        )
+    wrapped = [f"light.inner_{n}" for n in range(1, 4)]
+    outer = (
+        make_scheduled_light_entry(name="Outer", lights=wrapped)
+        if kind == "scheduled"
+        else make_light_entry(name="Outer", lights=wrapped, timeout=None)
+    )
+    await setup_entries(hass, *inners, outer)
+    await hass.services.async_call(
+        "light", "turn_on", {"entity_id": "light.inner_1"}, blocking=True
+    )
+    await settle(hass)
+    assert hass.states.get(OUTER).state == "on"
+    calls = record_service_calls(hass)
+
+    if how == "reload":
+        assert await hass.config_entries.async_reload(inners[1].entry_id)
+    else:
+        hass.config_entries.async_update_entry(
+            inners[1], options={**inners[1].data, CONF_TURN_OFF_TIMEOUT: 300}
+        )
+    await settle(hass)
+
+    lit = {
+        e
+        for n in range(1, 4)
+        for e in (f"light.inner_{n}", f"light.real_{n}")
+        if hass.states.get(e).state == "on"
+    }
+    assert lit == {"light.inner_1", "light.real_1"}
+    assert light_targets(calls, "turn_on") == []
+    assert hass.states.get(OUTER).state == "on"
+    assert _attrs(hass, OUTER)["last_off_manual"] is None
