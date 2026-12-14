@@ -633,6 +633,7 @@ async def async_setup_entry(
 # Context alone cannot tell: Home Assistant reuses our service-call context on
 # a member for 5 s, and a slow bulb's genuine reply arrives under its own.
 TURN_ON_SELECT_TIMEOUT = 10.0  # seconds a turn-on waits for its select call
+TURN_ON_WAITING_RECHECK = 1  # seconds a timer's off waits for a virtual turn-on
 ECHO_SETTLE_SECONDS = 3.0  # partial replies (power first, fade steps) count
 ECHO_LATE_SECONDS = 30.0  # only a reply matching the command still counts
 ECHO_HISTORY = 8  # commands per member whose reply may still be on its way
@@ -2453,7 +2454,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         A light that was at standby goes back there, re-sent so an
         edited standby brightness applies; any other lit light is adopted as usual
         and its timer finishes at standby. An off light comes on at standby
-        unless occupancy or a held-open door lights it at the auto-on brightness.
+        unless occupancy or a held-open door lights it at the auto-on brightness,
+        or a waiting virtual turn-on is about to light it.
         """
         if not self._standby_applies():
             return False
@@ -2475,7 +2477,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             else:
                 self._enter_standby()
             return True
-        if not self._can_be_at_standby():
+        if not self._can_be_at_standby() or self._turn_on_waiting(virtual=True):
             return False
         if not self._is_illuminance_bright():
             if self._occupancy_active():
@@ -5075,8 +5077,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 self.hass.async_create_task(self._auto_lights_off())
                 self._go_idle(bright_forced=True, reason=REASON_BRIGHT)
         else:
-            if self._machine_state != STATE_IDLE:
-                # Lights already on: going dark lifts the gate that kept
+            if self._is_lit():
+                # Lights on, or about to be: going dark lifts the gate that kept
                 # an already occupied sensor (or an open door) from holding
                 # them; adopt so a timer can't finish despite presence.
                 if self._occupancy_holds() or self._door_holds():
@@ -5625,7 +5627,17 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         self._finish_auto_off()
 
     def _finish_auto_off(self) -> None:
-        """End an on-period whose timer finished: go to standby, or turn off."""
+        """End an on-period whose timer finished: go to standby, or turn off.
+
+        A light that is on waits first for a virtual turn-on's select call.
+        """
+        if self._attr_is_on and self._turn_on_waiting(virtual=True):
+            # The person's turn-on ends the warning once its select call returns.
+            if not self._in_warning():
+                self._forget_warning()  # no stage showed
+            self._start_timer(TURN_ON_WAITING_RECHECK, reason=self._timer_reason)
+            self.async_write_ha_state()
+            return
         if self._can_be_at_standby():
             self._enter_standby(self._auto_off_transition, reason=self._timer_reason)
             return
@@ -5862,7 +5874,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         """Command the real lights; False when a newer command overtook it.
 
         Only an off, a newer virtual turn-on or a physical change overtakes
-        a turn-on waiting for its selection. A stage that the timer
+        a turn-on waiting for its selection. The timer's own off waits for a
+        virtual one made on a light that is on. A stage that the timer
         reaches meanwhile is replaced by a virtual turn-on, as the person's command
         lights the room with the person's settings; an automatic turn-on, or a
         re-send, sends that stage instead of the look it was issued with. An

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 from homeassistant.config_entries import ConfigEntryDisabler
-from homeassistant.const import EVENT_CALL_SERVICE
+from homeassistant.const import EVENT_CALL_SERVICE, EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import Context, CoreState, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -22,6 +22,10 @@ from pytest_homeassistant_custom_component.common import (
 from custom_components.molight.const import (
     ATTR_STANDBY_SUPPRESSED,
     CONF_AUTO_ON_BRIGHTNESS,
+    CONF_EFFECT_BRIGHTNESS,
+    CONF_EFFECT_DURATION,
+    CONF_ILLUMINANCE_MODE,
+    CONF_ILLUMINANCE_SENSOR,
     CONF_OCCUPANCY_SENSOR,
     CONF_STANDBY_BRIGHTNESS,
     CONF_TURN_OFF_TIMEOUT,
@@ -30,6 +34,7 @@ from custom_components.molight.const import (
     CONF_WARN_BRIGHTNESS,
     CONF_WARN_DURATION,
     DOMAIN,
+    ILLUMINANCE_MODE_CONTROL,
     SCHEDULE_MODE_FOLLOW,
     SCHEDULE_MODE_GATE_SWITCH,
     SCHEDULE_MODE_GATE_TURN_OFF,
@@ -43,6 +48,7 @@ from tests.conftest import (
     settle,
     setup_entries,
 )
+from tests.events import record_events
 from tests.real_entities import FadingLight, RealSelect, add_real
 
 pytestmark = pytest.mark.usefixtures("virtual_light_behavior_variant")
@@ -858,6 +864,336 @@ async def test_virtual_on_during_blink_off_survives_the_stage_ending(
     await settle(hass)
     assert hass.states.get("light.selection_light").state == "on"
     assert calls == [("turn_on", 255), ("turn_on", 200)]
+
+
+async def _late_in_a_blink_off(
+    hass: HomeAssistant,
+    freezer,
+    select: _SlowSelect | _PresetSelect,
+    *,
+    standby: int | None = None,
+) -> None:
+    """Turn the light on at 200 and let its timer blink the real light off.
+
+    Returns 3 s before that stage ends, with the next select call set to wait.
+    """
+    select.release.set()
+    if standby is None:
+        entry = _selection_entry(effect_duration=8, effect_brightness=0)
+    else:
+        hass.states.async_set(_SCHEDULE, "on")
+        entry = make_scheduled_light_entry(
+            name="Selection Light",
+            lights=["light.ambient"],
+            inside={
+                **_PRESET,
+                CONF_STANDBY_BRIGHTNESS: standby,
+                CONF_EFFECT_DURATION: 8,
+                CONF_EFFECT_BRIGHTNESS: 0,
+            },
+        )
+    await setup_entries(hass, entry)
+    await settle(hass)
+    await hass.services.async_call(
+        "light",
+        "turn_on",
+        {"entity_id": "light.selection_light", "brightness": 200},
+        blocking=True,
+    )
+    await settle(hass)
+    for seconds in (61, 5):
+        await _pass(hass, freezer, seconds)
+        await settle(hass)
+    assert _molight_state(hass) == "effect"
+    assert hass.states.get("light.ambient").state == "off"
+    select.release.clear()
+    select.started.clear()
+
+
+async def _start_waiting_turn_on(
+    hass: HomeAssistant, select: _SlowSelect | _PresetSelect, **data: Any
+) -> asyncio.Task:
+    """Turn the virtual light on; return once that waits for the select call."""
+    turn_on = hass.async_create_task(
+        hass.services.async_call(
+            "light",
+            "turn_on",
+            {"entity_id": "light.selection_light", **data},
+            blocking=True,
+        )
+    )
+    await asyncio.wait_for(select.started.wait(), 2)
+    return turn_on
+
+
+def _on_period(hass: HomeAssistant) -> tuple[str, str, str | None]:
+    """The light's state, its MoLight state and what turned it on."""
+    state = hass.states.get("light.selection_light")
+    return (
+        state.state,
+        state.attributes["molight_state"],
+        state.attributes["turned_on_by"],
+    )
+
+
+async def _turn_on_past_the_stage_end(
+    hass: HomeAssistant,
+    freezer,
+    lamp: FadingLight,
+    select: _SlowSelect | _PresetSelect,
+    *,
+    standby: int | None = None,
+) -> None:
+    """A virtual turn-on whose select call outlasts the stage keeps the light on,
+    and the on-period goes on as if the call had been fast."""
+    await _late_in_a_blink_off(hass, freezer, select, standby=standby)
+    records = record_events(hass, "event.selection_light_events")
+    turn_on = await _start_waiting_turn_on(hass, select)
+
+    await _pass(hass, freezer, 4)  # the stage ends 1 s before this
+    assert not turn_on.done()
+    assert _on_period(hass) == ("on", "effect", "virtual")
+    select.release.set()
+    await turn_on
+    await settle(hass)
+
+    assert _on_period(hass) == ("on", "active", "virtual")
+    assert (lamp.is_on, lamp.brightness) == (True, 200)
+    assert [(r["event_type"], r.get("stage")) for r in records] == [
+        ("off_warning", "cancelled")
+    ]
+
+    # The recheck is gone too: the light runs its full timeout.
+    await _pass(hass, freezer, 59)
+    await settle(hass)
+    assert _on_period(hass) == ("on", "active", "virtual")
+
+
+@pytest.mark.asyncio
+async def test_virtual_on_waiting_past_the_stage_end_keeps_the_light_on(
+    hass: HomeAssistant, freezer
+) -> None:
+    """The timer's off waits for the turn-on instead of dropping it."""
+    select = _SlowSelect(hass)
+    lamp = FadingLight("ambient", brightness=200)
+    await add_real(hass, lamp)
+    await _turn_on_past_the_stage_end(hass, freezer, lamp, select)
+
+
+@pytest.mark.asyncio
+@pytest.mark.regular_virtual_light_only
+async def test_virtual_on_waiting_past_the_stage_end_does_not_drop_to_standby(
+    hass: HomeAssistant, freezer
+) -> None:
+    """Nor does the light drop to standby and come back with no turned_on."""
+    select = _SlowSelect(hass)
+    lamp = FadingLight("ambient", brightness=200)
+    await add_real(hass, lamp)
+    await _turn_on_past_the_stage_end(hass, freezer, lamp, select, standby=20)
+
+
+@pytest.mark.asyncio
+async def test_virtual_on_waiting_past_the_stage_end_outlasts_its_preset(
+    hass: HomeAssistant, freezer
+) -> None:
+    """A preset that lights the strip itself does not leave it at the preset's
+    brightness."""
+    lamp, select = await _preset_strip(hass)
+    await _turn_on_past_the_stage_end(hass, freezer, lamp, select)
+
+
+@pytest.mark.asyncio
+async def test_finishes_at_is_not_past_while_the_off_waits_for_a_turn_on(
+    hass: HomeAssistant, freezer
+) -> None:
+    """Each recheck publishes its own end."""
+    select = _SlowSelect(hass)
+    await add_real(hass, FadingLight("ambient", brightness=200))
+    await _late_in_a_blink_off(hass, freezer, select)
+    turn_on = await _start_waiting_turn_on(hass, select)
+
+    for seconds in (4, 1, 1):
+        await _pass(hass, freezer, seconds)
+        assert _molight_state(hass) == "effect"
+        state = hass.states.get("light.selection_light")
+        finishes_at = datetime.fromisoformat(state.attributes["finishes_at"])
+        assert finishes_at > datetime.now(UTC)
+    assert not turn_on.done()
+    select.release.set()
+    await turn_on
+
+
+async def _stop_script_past_the_stage_end(
+    hass: HomeAssistant, freezer, *, standby: int | None = None
+) -> FadingLight:
+    """Stop a script whose turn-on the timer's off waits for; run one recheck."""
+    select = _SlowSelect(hass)
+    lamp = FadingLight("ambient", brightness=200)
+    await add_real(hass, lamp)
+    await _late_in_a_blink_off(hass, freezer, select, standby=standby)
+    await _run_script(hass, 150)
+    await _pass(hass, freezer, 4)
+    assert _molight_state(hass) == "effect"
+
+    await _stop_script(hass)
+    select.release.set()
+    await settle(hass)
+    await _pass(hass, freezer, 1)
+    await settle(hass)
+    return lamp
+
+
+@pytest.mark.asyncio
+async def test_script_stopped_past_the_stage_end_ends_in_off(
+    hass: HomeAssistant, freezer
+) -> None:
+    """The off that waited for the script's turn-on comes at the next recheck."""
+    lamp = await _stop_script_past_the_stage_end(hass, freezer)
+    assert _on_period(hass) == ("off", "idle", None)
+    assert not lamp.is_on
+
+
+@pytest.mark.asyncio
+@pytest.mark.regular_virtual_light_only
+async def test_script_stopped_past_the_stage_end_ends_at_standby(
+    hass: HomeAssistant, freezer
+) -> None:
+    """So does the drop to standby."""
+    lamp = await _stop_script_past_the_stage_end(hass, freezer, standby=20)
+    assert _on_period(hass) == ("on", "standby", None)
+    assert (lamp.is_on, lamp.brightness) == (True, 51)
+
+
+@pytest.mark.asyncio
+async def test_timer_finishing_with_the_light_unavailable_waits_for_a_turn_on(
+    hass: HomeAssistant, freezer
+) -> None:
+    """A light whose only real light is unavailable selects again when turned
+    on, and its plain turn-off timer does not end that on-period either."""
+    select = _SlowSelect(hass)
+    select.release.set()
+    lamp = FadingLight("ambient", brightness=200)
+    await add_real(hass, lamp)
+    await setup_entries(hass, _selection_entry())
+    await hass.services.async_call(
+        "light",
+        "turn_on",
+        {"entity_id": "light.selection_light", "brightness": 200},
+        blocking=True,
+    )
+    await settle(hass)
+    lamp.physical_change(available=False)
+    await settle(hass)
+    await _pass(hass, freezer, 57)
+    assert _on_period(hass) == ("on", "active", "virtual")
+    select.release.clear()
+    select.started.clear()
+    records = record_events(hass, "event.selection_light_events")
+    turn_on = await _start_waiting_turn_on(hass, select)
+
+    await _pass(hass, freezer, 4)  # the timer ends 1 s before this
+    assert not turn_on.done()
+    assert _on_period(hass) == ("on", "active", "virtual")
+    select.release.set()
+    await turn_on
+    await settle(hass)
+    await _pass(hass, freezer, 5)  # past any recheck
+    await settle(hass)
+
+    assert _on_period(hass) == ("on", "active", "virtual")
+    assert records == []  # no stage showed, so no warning was cancelled
+
+
+@pytest.mark.asyncio
+@pytest.mark.regular_virtual_light_only
+@pytest.mark.parametrize(
+    ("occupancy", "molight_state"), [("off", "active"), ("on", "occupied")]
+)
+async def test_going_dark_during_a_waiting_virtual_on_leaves_it_the_light(
+    hass: HomeAssistant, occupancy: str, molight_state: str
+) -> None:
+    """Going dark does not bring the light on at standby under a turn-on that
+    is about to light it; someone in the room holds it."""
+    hass.states.async_set(_SCHEDULE, "on")
+    hass.states.async_set("binary_sensor.illum", "on")  # bright
+    hass.states.async_set("binary_sensor.occ", occupancy)
+    select = _SlowSelect(hass)
+    lamp = FadingLight("ambient", brightness=200)
+    await add_real(hass, lamp)
+    await setup_entries(
+        hass,
+        make_scheduled_light_entry(
+            name="Selection Light",
+            lights=["light.ambient"],
+            inside={
+                **_PRESET,
+                CONF_STANDBY_BRIGHTNESS: 20,
+                CONF_OCCUPANCY_SENSOR: "binary_sensor.occ",
+                CONF_ILLUMINANCE_SENSOR: "binary_sensor.illum",
+                CONF_ILLUMINANCE_MODE: ILLUMINANCE_MODE_CONTROL,
+            },
+        ),
+    )
+    await settle(hass)
+    assert _on_period(hass) == ("off", "idle", None)
+    records = record_events(hass, "event.selection_light_events")
+    turn_on = await _start_waiting_turn_on(hass, select, brightness=200)
+
+    hass.states.async_set("binary_sensor.illum", "off")
+    await _drain(hass)
+    assert not turn_on.done()
+    select.release.set()
+    await turn_on
+    await settle(hass)
+
+    assert _on_period(hass) == ("on", molight_state, "virtual")
+    assert (lamp.is_on, lamp.brightness) == (True, 200)
+    assert [(r["event_type"], r["reason"], r["standby"]) for r in records] == [
+        ("turned_on", "virtual", False)
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.regular_virtual_light_only
+async def test_startup_during_a_waiting_virtual_on_leaves_it_the_light(
+    hass: HomeAssistant,
+) -> None:
+    """Nor does the light come on at standby when Home Assistant has started
+    while a turn-on made before that still waits."""
+    hass.states.async_set(_SCHEDULE, "on")
+    select = _SlowSelect(hass)
+    lamp = FadingLight("ambient", brightness=200)
+    await add_real(hass, lamp)
+    hass.set_state(CoreState.starting)
+    await setup_entries(
+        hass,
+        make_scheduled_light_entry(
+            name="Selection Light",
+            lights=["light.ambient"],
+            inside={**_PRESET, CONF_STANDBY_BRIGHTNESS: 20},
+            outside=_PRESET,  # in use until the light seeds
+        ),
+    )
+    records = record_events(hass, "event.selection_light_events")
+    turn_on = await _start_waiting_turn_on(hass, select, brightness=200)
+
+    # finish_startup() would wait for the select call.
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    for _ in range(3):
+        await _drain(hass)
+    assert not turn_on.done()
+    state = hass.states.get("light.selection_light")
+    assert state.attributes["active_settings"] == "inside_schedule"  # seeded
+    select.release.set()
+    await turn_on
+    await settle(hass)
+
+    assert _on_period(hass) == ("on", "active", "virtual")
+    assert (lamp.is_on, lamp.brightness) == (True, 200)
+    assert [(r["event_type"], r["reason"], r["standby"]) for r in records] == [
+        ("turned_on", "virtual", False)
+    ]
 
 
 @pytest.mark.asyncio

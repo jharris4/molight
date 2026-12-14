@@ -534,6 +534,7 @@ An optional **turn-on selection entity** lets MoLight choose a preset, theme, mo
 - **A real light that loads, or comes back from `unavailable`, as off** is not taken for a turn-off: the turn-on is still sent, and no manual off is recorded.
 - **A re-send to a real light back from `unavailable`** applies the selection only when a turn-on selection entity is on that real light's device, or on no device. Real lights that come back together get one select call and one command.
 - **Schedule ends and holds:** the turn-on already counts as an on light. A schedule end or a gate-mode window end that would turn an on light off cancels it, virtual or automatic, instead of letting it light the room afterwards, and releasing an auto-off hold then applies whatever the hold was keeping from it, an end's off or the turn-off timer.
+- **The turn-off timer:** when it finishes while a turn-on made through a virtual light that is already on is waiting, the turn-off or the drop to standby waits too. The turn-on then cancels it and the on-period goes on. If the turn-on is canceled instead, the light turns off or drops to standby within about a second.
 
 ### Restarts and unavailability
 
