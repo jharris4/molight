@@ -301,6 +301,7 @@ from homeassistant.const import (
     ATTR_ENTITY_ID,
     ATTR_OPTION,
     ATTR_RESTORED,
+    CONF_ENABLED,
     EVENT_HOMEASSISTANT_STARTED,
     SERVICE_SELECT_OPTION,
     STATE_UNAVAILABLE,
@@ -595,6 +596,18 @@ _WATCHED_REFERENCE_KEYS = (
     CONF_SCHEDULE_SENSOR,
     CONF_DOOR_SENSOR,
 )
+
+
+def _trigger_count(triggers: list[dict]) -> int:
+    """Count the triggers, leaving out one switched off by a literal enabled: false."""
+    count = 0
+    for trigger in triggers:
+        try:
+            count += cv.boolean(trigger.get(CONF_ENABLED, True))
+        except vol.Invalid:
+            # A template, rendered once as the trigger is attached.
+            count += 1
+    return count
 
 
 async def async_setup_entry(
@@ -1048,6 +1061,21 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
     _attr_min_color_temp_kelvin = DEFAULT_MIN_KELVIN
     _attr_max_color_temp_kelvin = DEFAULT_MAX_KELVIN
     _attr_should_poll = False
+    _unrecorded_attributes = frozenset(
+        {
+            "occupancy_sensor",
+            "maintain_occupancy_sensor",
+            "illuminance_sensor",
+            "illuminance_mode",
+            "schedule_sensor",
+            "schedule_mode",
+            "door_sensor",
+            "door_mode",
+            "keep_on_entities",
+            "turn_on_trigger_count",
+            "standby_brightness",
+        }
+    )
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Initialize the virtual light from its config entry."""
@@ -1291,6 +1319,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         # Brightness a finished timer drops to instead of off; None disables
         # standby. Only a Virtual Scheduled Light's inside settings can set it.
         standby_pct = int(cfg.get(CONF_STANDBY_BRIGHTNESS) or 0)
+        self._standby_brightness_pct = standby_pct or None
         self._standby_brightness = (
             round(percentage_to_ranged_value((1, 255), standby_pct))
             if standby_pct
@@ -6298,4 +6327,23 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             attributes[ATTR_MANUAL_OFF_CLEARED] = self._manual_off_cleared
             attributes[ATTR_ACTIVE_SETTINGS_SCHEDULE] = self._schedule_sensor
             attributes[ATTR_ACTIVE_SETTINGS_WINDOW] = self._settings_window()
-        return attributes
+        return attributes | self._setup_attributes()
+
+    def _setup_attributes(self) -> dict:
+        """Name what the active settings build the light from."""
+        illuminance = self._illuminance_sensor or None
+        schedule = self._schedule_sensor or None
+        door = self._door_sensor or None
+        return {
+            "occupancy_sensor": self._occupancy_sensor or None,
+            "maintain_occupancy_sensor": self._maintain_occupancy_sensor or None,
+            "illuminance_sensor": illuminance,
+            "illuminance_mode": self._illuminance_mode if illuminance else None,
+            "schedule_sensor": schedule,
+            "schedule_mode": self._schedule_mode if schedule else None,
+            "door_sensor": door,
+            "door_mode": self._door_mode if door else None,
+            "keep_on_entities": list(self._keep_on_entities),
+            "turn_on_trigger_count": _trigger_count(self._turn_on_triggers),
+            "standby_brightness": self._standby_brightness_pct,
+        }

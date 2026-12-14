@@ -26,7 +26,7 @@ Details:
 - **Changing the source sensor** drops the old source's reading: the sensor reads the new source from its first valid reading, and a new source that is `unavailable` at the time does not keep it `on`.
 - **A source computed from the sensor itself**, such as a group that contains it (directly, or through another group or a combined occupancy sensor), is rejected: it would hold the sensor `on` by its own state. If a group is edited to include the sensor later, the sensor raises a **Repairs** issue, stops reading the group and clears as for an `unavailable` source (at once when *Clear after unavailable* is disabled) until the group is corrected.
 
-Attributes: `latest_occupied_time`, `occupancy_timeout`, `last_on_time`, `last_clear_false_detection`, `false_detection_count`, `last_clear_unavailable`.
+Attributes: `latest_occupied_time`, `occupancy_timeout`, `last_on_time`, `last_clear_false_detection`, `false_detection_count`, `last_clear_unavailable`, `source_entity` (the source sensor; not recorded).
 
 A companion **`<name> Events` entity** fires `false_detection`, with `on_duration` (seconds the visit lasted), when a clear is flagged false (see [Events](#events)).
 
@@ -50,7 +50,7 @@ Restarts, reloads and edits:
 - **A restored `on` with a maintain sensor:** after a restart, if the sensor's restored state was `on` and a *maintain* sensor is still occupied, occupancy is seeded `on`. This is the one exception to "maintain sensors never start occupancy", because the restored state is direct evidence it was already triggered before Home Assistant went down. A restored `on` that is still waiting for a maintain sensor to load is saved as waiting, so it is carried across even when Home Assistant restarts again before that sensor reports.
 - **A constituent reloading:** editing a constituent's options unloads its entry and brings it back a moment later, so a constituent that was `on` when its entry unloaded keeps counting as `on` for up to 10 seconds, and occupancy clears only if it has not reported by then.
 
-Attributes: `latest_occupied_time` (max across all constituents), `last_on_time` (when the visit started, by its trigger sensors; null when they did not see it start), `last_clear_false_detection`, `false_detection_count`.
+Attributes: `latest_occupied_time` (max across all constituents), `last_on_time` (when the visit started, by its trigger sensors; null when they did not see it start), `last_clear_false_detection`, `false_detection_count`, `trigger_sensors` and `maintain_sensors` (as configured: a combined occupancy sensor among them is listed, not replaced by its own sensors; neither is recorded).
 
 A companion **`<name> Events` entity** fires `false_detection`, with `on_duration` (seconds the visit lasted, null when its start was not seen), when a clear is flagged false (see [Events](#events)).
 
@@ -73,7 +73,7 @@ An unavailable or unparsable source (including `nan` and `inf`) holds the last k
 - **Source deleted or disabled**, on its own or along with its config entry: it can never report again, so its reading is dropped and the sensor is `unavailable`. That is judged once Home Assistant has started, so a source still loading at startup keeps the restored reading.
 - **Source changed:** a last known value belongs to the source that it was read from. Choosing another **Source sensor** drops it, so the sensor is `unavailable` until the new source reports, and that reading is judged against the bare threshold too. Editing the threshold or hysteresis does not drop it, and nor does changing the source's entity ID.
 
-Attributes: none beyond the standard bright/dark (`on`/`off`) state. The entity carries `device_class: light`, so Home Assistant's UI shows it as "Light detected" / "No light".
+Attributes: `source_entity` (the source sensor; not recorded). Home Assistant leaves an entity's attributes out while it is `unavailable`, so the sensor does not name its source until it has a reading. The entity carries `device_class: light`, so Home Assistant's UI shows it as "Light detected" / "No light".
 
 ## Virtual Schedule Sensor
 
@@ -248,6 +248,13 @@ At the top level:
 | `standby_suppressed` | Virtual Scheduled Light only: whether a manual off has turned [standby](#standby) off until the next schedule boundary |
 | `manual_off_cleared` | Virtual Scheduled Light only: whether a schedule boundary has ended the last manual off, so a restart does not bring it back |
 | `active_settings_window_start` | Virtual Scheduled Light only: the schedule window the inside settings are running in, so a restart in a later window is treated as a boundary |
+| `occupancy_sensor` / `maintain_occupancy_sensor` / `illuminance_sensor` / `schedule_sensor` / `door_sensor` | The light's sensor of each kind, null when it has none |
+| `illuminance_mode` / `schedule_mode` / `door_mode` | The mode of that sensor, null when the light has no such sensor. `schedule_mode` is always null on a Virtual Scheduled Light, whose schedule picks the settings |
+| `keep_on_entities` | The light's keep-on entities, an empty list when it has none |
+| `turn_on_trigger_count` | How many [turn-on triggers](#triggers) the light has. A trigger with `enabled: false` is not counted. One whose `enabled` is a template is counted whatever it renders: Home Assistant renders it once, as it attaches the trigger |
+| `standby_brightness` | The [standby](#standby) brightness in percent, null without standby |
+
+The attributes from `occupancy_sensor` down show how the light is set up, for a dashboard. They are read from the settings and are not recorded. On a Virtual Scheduled Light they show the active settings, so they can change at a schedule boundary.
 
 ### State machine
 

@@ -228,6 +228,7 @@ class VirtualOccupancySensor(BinarySensorEntity, EntityIdFollowingRestoreEntity)
 
     _attr_device_class = "occupancy"
     _attr_should_poll = False
+    _unrecorded_attributes = frozenset({"source_entity"})
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Initialize the virtual occupancy sensor."""
@@ -578,6 +579,7 @@ class VirtualOccupancySensor(BinarySensorEntity, EntityIdFollowingRestoreEntity)
             "last_clear_false_detection": self._last_clear_false,
             "false_detection_count": self._false_count,
             "last_clear_unavailable": self._last_clear_unavailable,
+            "source_entity": self._source_sensor,
         }
 
 
@@ -604,6 +606,7 @@ class VirtualCombinedOccupancySensor(
 
     _attr_device_class = "occupancy"
     _attr_should_poll = False
+    _unrecorded_attributes = frozenset({"trigger_sensors", "maintain_sensors"})
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Initialize the combined occupancy sensor."""
@@ -1111,6 +1114,8 @@ class VirtualCombinedOccupancySensor(
             ),
             "last_clear_false_detection": self._last_clear_false,
             "false_detection_count": self._false_count,
+            "trigger_sensors": list(self._trigger_sensors),
+            "maintain_sensors": list(self._maintain_sensors),
         }
 
 
@@ -1133,6 +1138,7 @@ class VirtualIlluminanceSensor(BinarySensorEntity, EntityIdFollowingRestoreEntit
 
     _attr_device_class = "light"
     _attr_should_poll = False
+    _unrecorded_attributes = frozenset({"source_entity"})
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Initialize the virtual illuminance sensor."""
@@ -1246,6 +1252,11 @@ class VirtualIlluminanceSensor(BinarySensorEntity, EntityIdFollowingRestoreEntit
     def extra_restore_state_data(self) -> RestoredExtraData:
         """Save which source the last known value belongs to."""
         return RestoredExtraData({"source": self._source_entity})
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        """Return the source the reading comes from."""
+        return {"source_entity": self._source_entity}
 
 
 def _edge_time(edge: dict) -> time | None:
