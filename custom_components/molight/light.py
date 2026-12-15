@@ -1075,6 +1075,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             "keep_on_entities",
             "turn_on_trigger_count",
             "standby_brightness",
+            "schedule_state",
             "schedule_next_change",
         }
     )
@@ -2007,12 +2008,16 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             self._settings_window_start = state.attributes.get("current_window_start")
         return self._settings_window_start
 
-    def _schedule_next_change(self) -> str | None:
-        """Return the schedule's next change, None if it is unreadable or has none."""
+    def _schedule_attributes(self) -> dict:
+        """Copy the schedule's state and next change, None while it is unreadable."""
         state = self.hass.states.get(self._schedule_sensor or "")
-        if state is None or state.state not in ("on", "off"):
-            return None
-        return state.attributes.get("next_change")
+        readable = state is not None and state.state in ("on", "off")
+        return {
+            "schedule_state": state.state if readable else None,
+            "schedule_next_change": (
+                state.attributes.get("next_change") if readable else None
+            ),
+        }
 
     def _switch_scheduled_settings(self, inside: bool) -> None:
         """Select a Virtual Scheduled Light settings set and re-check the light."""
@@ -2758,7 +2763,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
 
     @callback
     def _on_watched_state_change(self, event: Event[EventStateChangedData]) -> None:
-        """React to a watched entity, then report the schedule's next change.
+        """React to a watched entity, then report the schedule's state and next change.
 
         Many schedule reports change nothing else about the light. Written after
         the reaction, which would otherwise be reported half finished.
@@ -6346,7 +6351,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 if self.is_on and self._machine_state != STATE_STANDBY
                 else None
             ),
-            "schedule_next_change": self._schedule_next_change(),
+            **self._schedule_attributes(),
             "last_on_physical": _fmt(self._last_on_physical),
             "last_on_virtual": _fmt(self._last_on_virtual),
             "last_on_occupancy": _fmt(self._last_on_occupancy),
