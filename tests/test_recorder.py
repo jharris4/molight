@@ -7,6 +7,7 @@ an entity reports is stored.
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 import pytest
@@ -105,20 +106,33 @@ async def test_setup_attributes_are_not_recorded(
     assert "molight_state" in recorded["light.test_light"][-1].attributes
 
 
-async def test_turned_on_by_is_recorded(
-    recorder_mock, hass: HomeAssistant, light_entry: MockConfigEntry
+@pytest.mark.parametrize(
+    ("service", "attribute"),
+    [("turn_on", "turned_on_by"), ("turn_off", "turned_off_by")],
+)
+async def test_turned_on_by_and_turned_off_by_are_recorded(
+    recorder_mock,
+    hass: HomeAssistant,
+    light_entry: MockConfigEntry,
+    service: str,
+    attribute: str,
 ) -> None:
-    """History can show what turned a light on."""
+    """History can show what turned a light on, and what turned it off."""
     start = dt_util.utcnow()
     hass.states.async_set("light.living_room", "off")
     await setup_entries(hass, light_entry)
-    await hass.services.async_call(
-        "light", "turn_on", {"entity_id": "light.test_light"}, blocking=True
-    )
+    for call in dict.fromkeys(("turn_on", service)):
+        await hass.services.async_call(
+            "light", call, {"entity_id": "light.test_light"}, blocking=True
+        )
     await settle(hass)
 
     await async_wait_recording_done(hass)
     recorded = await hass.async_add_executor_job(
-        get_significant_states, hass, start, None, ["light.test_light"]
+        partial(get_significant_states, significant_changes_only=False),
+        hass,
+        start,
+        None,
+        ["light.test_light"],
     )
-    assert recorded["light.test_light"][-1].attributes["turned_on_by"] == "virtual"
+    assert recorded["light.test_light"][-1].attributes[attribute] == "virtual"

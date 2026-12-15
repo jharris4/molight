@@ -178,6 +178,7 @@ To see why a light did what it did, read these [attributes](https://github.com/j
 
 - `molight_state` on the virtual light: its [state-machine](https://github.com/jharris4/molight/blob/main/REFERENCE.md#state-machine) state.
 - `turned_on_by` on the virtual light: what turned it on this time.
+- `turned_off_by` on the virtual light: what last turned it off.
 - `last_on_physical`, `last_on_virtual`, `last_on_occupancy`, `last_on_illuminance`, `last_on_door` and `last_on_turn_on_trigger` on the virtual light: when each source last turned it on.
 - `auto_off_held` on the virtual light: whether the Auto-off switch or a keep-on entity is holding automatic turn-offs.
 - `schedule_window_start`, `bright_forced_off` with `bright_resume_until` and, on a Virtual Scheduled Light, `active_settings`: the follow-mode window marker, whether going bright forced the light off and until when going dark resumes it, and which settings are active.

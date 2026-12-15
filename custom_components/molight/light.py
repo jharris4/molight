@@ -1288,6 +1288,9 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         self._last_on_turn_on_trigger: datetime | None = None
         # The reason of the turned_on event that began this on-period.
         self._turned_on_by: str | None = None
+        # The reason of the last turned_off event, kept through a turn-on that
+        # may be cancelled.
+        self._turned_off_by: str | None = None
         # When this on-period last began a fresh timer (a hold released,
         # the door closed, a schedule end): an anchor like a turn-on's.
         self._fresh_timer_started: datetime | None = None
@@ -1475,6 +1478,10 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             # Kept only if the seed finds that on-period still running.
             turned_on_by = last.attributes.get("turned_on_by")
             self._turned_on_by = turned_on_by if isinstance(turned_on_by, str) else None
+            turned_off_by = last.attributes.get("turned_off_by")
+            self._turned_off_by = (
+                turned_off_by if isinstance(turned_off_by, str) else None
+            )
             # A marker only belongs to the follow schedule that set it. A
             # save that predates the schedule record is trusted.
             saved_schedule = last.attributes.get(ATTR_SCHEDULE_WINDOW_SCHEDULE)
@@ -5492,6 +5499,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             self._restored_on = False  # consumers know what the light did since
         if event_type == EVENT_TURNED_OFF:
             self._turned_on_by = None
+            if not attributes["standby"]:
+                self._turned_off_by = attributes["reason"]
         elif event_type == EVENT_TURNED_ON and not attributes["standby"]:
             self._turned_on_by = attributes["reason"]
         send_event(self.hass, self._entry_id, event_type, **attributes)
@@ -6349,6 +6358,12 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             "turned_on_by": (
                 self._turned_on_by
                 if self.is_on and self._machine_state != STATE_STANDBY
+                else None
+            ),
+            # A manual off reports off before its turned_off is sent.
+            "turned_off_by": (
+                self._turned_off_by
+                if not self.is_on and self._machine_state == STATE_IDLE
                 else None
             ),
             **self._schedule_attributes(),
