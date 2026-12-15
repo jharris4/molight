@@ -1,7 +1,8 @@
 """What the recorder stores of MoLight's entities.
 
-The setup attributes repeat the entry settings, so they are left out of the
-recorder. Everything else an entity reports is stored.
+The setup attributes repeat the entry settings, and schedule_next_change the
+schedule's own attribute, so they are left out of the recorder. Everything else
+an entity reports is stored.
 """
 
 from __future__ import annotations
@@ -46,8 +47,8 @@ SETUP_ATTRIBUTES = {
     "binary_sensor.test_occupancy": {"source_entity"},
     "binary_sensor.room": {"trigger_sensors", "maintain_sensors"},
     "binary_sensor.test_illuminance": {"source_entity"},
-    "light.test_light": LIGHT_SETUP,
-    "light.scheduled_light": LIGHT_SETUP,
+    "light.test_light": LIGHT_SETUP | {"schedule_next_change"},
+    "light.scheduled_light": LIGHT_SETUP | {"schedule_next_change"},
 }
 
 

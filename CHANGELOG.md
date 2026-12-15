@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`schedule_next_change` on a light**: when its schedule next turns on or off, for a
+  dashboard.
+
 ## [2.2.0] - 2026-12-14
 
 ### Added

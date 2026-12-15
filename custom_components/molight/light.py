@@ -1075,6 +1075,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             "keep_on_entities",
             "turn_on_trigger_count",
             "standby_brightness",
+            "schedule_next_change",
         }
     )
 
@@ -1591,7 +1592,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             self._seeded = True
             self.async_on_remove(
                 async_track_state_change_event(
-                    self.hass, watch, self._handle_state_change
+                    self.hass, watch, self._on_watched_state_change
                 )
             )
             self.async_on_remove(
@@ -2005,6 +2006,13 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         if self._seeded and state is not None and state.state in ("on", "off"):
             self._settings_window_start = state.attributes.get("current_window_start")
         return self._settings_window_start
+
+    def _schedule_next_change(self) -> str | None:
+        """Return the schedule's next change, None if it is unreadable or has none."""
+        state = self.hass.states.get(self._schedule_sensor or "")
+        if state is None or state.state not in ("on", "off"):
+            return None
+        return state.attributes.get("next_change")
 
     def _switch_scheduled_settings(self, inside: bool) -> None:
         """Select a Virtual Scheduled Light settings set and re-check the light."""
@@ -2747,6 +2755,17 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
     # ------------------------------------------------------------------
     # State machine
     # ------------------------------------------------------------------
+
+    @callback
+    def _on_watched_state_change(self, event: Event[EventStateChangedData]) -> None:
+        """React to a watched entity, then report the schedule's next change.
+
+        Many schedule reports change nothing else about the light. Written after
+        the reaction, which would otherwise be reported half finished.
+        """
+        self._handle_state_change(event)
+        if event.data["entity_id"] == self._schedule_sensor:
+            self.async_write_ha_state()
 
     @callback
     def _handle_state_change(self, event: Event[EventStateChangedData]) -> None:
@@ -6327,6 +6346,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 if self.is_on and self._machine_state != STATE_STANDBY
                 else None
             ),
+            "schedule_next_change": self._schedule_next_change(),
             "last_on_physical": _fmt(self._last_on_physical),
             "last_on_virtual": _fmt(self._last_on_virtual),
             "last_on_occupancy": _fmt(self._last_on_occupancy),
