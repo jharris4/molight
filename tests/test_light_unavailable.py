@@ -786,6 +786,195 @@ async def test_failed_manual_turn_off_leaves_the_light_reporting_on(
     assert len(_real_calls(calls, "turn_off")) == 2
 
 
+class _MemberLightOff(_MemberLight):
+    """A turn-off that the members named answer under the call's context."""
+
+    async def _handle(self, call: ServiceCall) -> None:
+        if VIRTUAL in call.data["entity_id"]:
+            await self._original.job.target(call)
+            return
+        for entity_id in self._lit:
+            self._hass.states.async_set(entity_id, "off", context=call.context)
+
+
+async def _two_lights(hass: HomeAssistant, second: str) -> None:
+    """Set up a light with two members, the second in the state given."""
+    hass.states.async_set(OCC, "off")
+    hass.states.async_set(REAL, "off")
+    hass.states.async_set(REAL2, second)
+    await setup_entries(
+        hass,
+        make_light_entry(occupancy=OCC, lights=[REAL, REAL2], auto_on_brightness=40),
+    )
+    await settle(hass)
+
+
+async def _tick(hass: HomeAssistant, freezer, seconds: float) -> None:
+    freezer.tick(timedelta(seconds=seconds))
+    async_fire_time_changed(hass)
+    await settle(hass)
+
+
+@pytest.mark.asyncio
+@pytest.mark.allow_warning_log
+async def test_failed_turn_off_is_judged_while_an_unavailable_member_never_answers(
+    hass: HomeAssistant, freezer, caplog
+) -> None:
+    """The turn-on that an unavailable member never answers does not hold up the
+    judgment of a failed turn-off: the light reports on over the lit member."""
+    await _two_lights(hass, "unavailable")
+    _MemberLight(hass, "turn_on", lit=(REAL,))
+    hass.states.async_set(OCC, "on")
+    await settle(hass)
+    hass.states.async_set(OCC, "off")
+    await settle(hass)
+    _MemberLight(hass, "turn_off", error=_OFFLINE)
+
+    await hass.services.async_call(
+        "light", "turn_off", {"entity_id": VIRTUAL}, blocking=True
+    )
+    await settle(hass)
+    await _tick(hass, freezer, 4)
+
+    state = _state(hass)
+    assert state.state == "on"
+    assert state.attributes["molight_state"] == STATE_ACTIVE
+    assert f"Unable to turn off {REAL}, {REAL2}" in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.allow_warning_log
+async def test_failed_turn_on_is_judged_after_an_off_to_an_unavailable_member(
+    hass: HomeAssistant, freezer, caplog
+) -> None:
+    """The timer's off that an unavailable member never answers does not hold up
+    the judgment of a failed turn-on: the light goes idle over a dark room."""
+    await _two_lights(hass, "unavailable")
+    _MemberLight(hass, "turn_on", lit=(REAL,))
+    _MemberLightOff(hass, "turn_off", lit=(REAL,))
+    hass.states.async_set(OCC, "on")
+    await settle(hass)
+    hass.states.async_set(OCC, "off")
+    await settle(hass)
+    await _tick(hass, freezer, 61)
+    assert _state(hass).state == "off"
+    await _tick(hass, freezer, 10)
+    records = record_events(hass, EVENTS)
+    _MemberLight(hass, "turn_on", error=_OFFLINE)
+
+    hass.states.async_set(OCC, "on")
+    await settle(hass)
+    await _tick(hass, freezer, 4)
+
+    state = _state(hass)
+    assert state.state == "off"
+    assert state.attributes["molight_state"] == STATE_IDLE
+    assert [r["reason"] for r in records if r["event_type"] == EVENT_TURNED_OFF] == [
+        REASON_REJECTED
+    ]
+    assert f"Unable to turn on {REAL}, {REAL2}" in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.allow_warning_log
+async def test_failed_turn_off_is_judged_while_an_on_off_member_shows_no_brightness(
+    hass: HomeAssistant, freezer, caplog
+) -> None:
+    """An on/off-only member lit by a turn-on with a brightness has nothing more
+    to report, so it does not hold up the judgment of a failed turn-off."""
+    await _two_lights(hass, "off")
+
+    async def _turn_on(call: ServiceCall) -> None:
+        brightness = {"brightness": call.data.get("brightness")}
+        hass.states.async_set(REAL, "on", brightness, context=call.context)
+        hass.states.async_set(REAL2, "on", {}, context=call.context)
+
+    hass.services.async_register("light", "turn_on", _turn_on)
+    hass.states.async_set(OCC, "on")
+    await settle(hass)
+    hass.states.async_set(OCC, "off")
+    await settle(hass)
+    _MemberLight(hass, "turn_off", error=_OFFLINE)
+
+    await hass.services.async_call(
+        "light", "turn_off", {"entity_id": VIRTUAL}, blocking=True
+    )
+    await settle(hass)
+    await _tick(hass, freezer, 4)
+
+    state = _state(hass)
+    assert state.state == "on"
+    assert state.attributes["molight_state"] == STATE_ACTIVE
+    assert f"Unable to turn off {REAL}, {REAL2}" in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.allow_warning_log
+async def test_two_failed_turn_ons_in_a_row_are_judged(
+    hass: HomeAssistant, freezer, caplog
+) -> None:
+    """A second turn-on sent before the first failure is judged stands until
+    its own judgment, which then finds nothing else awaited: the light goes idle."""
+    await _two_lights(hass, "off")
+    records = record_events(hass, EVENTS)
+    _MemberLight(hass, "turn_on", error=_OFFLINE)
+
+    hass.states.async_set(OCC, "on")
+    await settle(hass)
+    freezer.tick(timedelta(seconds=1))
+    await hass.services.async_call(
+        "light", "turn_on", {"entity_id": VIRTUAL, "brightness": 200}, blocking=True
+    )
+    await settle(hass)
+    assert caplog.text.count(f"Unable to turn on {REAL}, {REAL2}") == 2
+
+    await _tick(hass, freezer, 2)  # the first judgment
+    assert _state(hass).state == "on"
+
+    await _tick(hass, freezer, 1)  # the second judgment
+    state = _state(hass)
+    assert state.state == "off"
+    assert state.attributes["molight_state"] == STATE_IDLE
+    assert [r["reason"] for r in records if r["event_type"] == EVENT_TURNED_OFF] == [
+        REASON_REJECTED
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.allow_warning_log
+async def test_two_failed_turn_offs_in_a_row_are_judged(
+    hass: HomeAssistant, freezer, caplog
+) -> None:
+    """The mirror: after two failed turn-offs the light reports on again over
+    the members still lit, once the second is judged."""
+    await _two_lights(hass, "off")
+    _MemberLight(hass, "turn_on", lit=(REAL, REAL2))
+    hass.states.async_set(OCC, "on")
+    await settle(hass)
+    hass.states.async_set(OCC, "off")
+    await settle(hass)
+    _MemberLight(hass, "turn_off", error=_OFFLINE)
+
+    await hass.services.async_call(
+        "light", "turn_off", {"entity_id": VIRTUAL}, blocking=True
+    )
+    await settle(hass)
+    freezer.tick(timedelta(seconds=1))
+    await hass.services.async_call(
+        "light", "turn_off", {"entity_id": VIRTUAL}, blocking=True
+    )
+    await settle(hass)
+    assert caplog.text.count(f"Unable to turn off {REAL}, {REAL2}") == 2
+
+    await _tick(hass, freezer, 2)  # the first judgment
+    assert _state(hass).state == "off"
+
+    await _tick(hass, freezer, 1)  # the second judgment
+    state = _state(hass)
+    assert state.state == "on"
+    assert state.attributes["molight_state"] == STATE_ACTIVE
+
+
 @pytest.mark.asyncio
 async def test_occupancy_briefly_unavailable_keeps_occupied(
     hass: HomeAssistant, freezer

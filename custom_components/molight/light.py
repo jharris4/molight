@@ -3840,6 +3840,17 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             return None
         return newest.on
 
+    def _may_still_change_power(self, entity_id: str) -> bool:
+        """Whether a command still awaited could light, or darken, a real light."""
+        awaited = self._awaited_power(entity_id)
+        if awaited is None:
+            return False
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state == STATE_UNAVAILABLE:
+            return False  # it cannot answer while unavailable
+        # One that shows the power asked for has answered that much.
+        return self._member_is_lit(entity_id) is not awaited
+
     def _member_expectation(
         self, entity_id: str, expectation: _EchoExpectation
     ) -> _EchoExpectation:
@@ -6195,8 +6206,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         """
         for entity_id in group:
             expectations = self._echo_expectations.get(entity_id)
-            if expectations and expectations[-1].context_id != context.id:
-                continue
+            # The power that a newer command asked of it stands.
+            newer = bool(expectations) and expectations[-1].context_id != context.id
             if expectations:
                 kept = [e for e in expectations if e.context_id != context.id]
                 if kept:
@@ -6205,9 +6216,10 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                     )
                 else:
                     del self._echo_expectations[entity_id]
-            self._commanded_power.pop(entity_id, None)
+            if not newer:
+                self._commanded_power.pop(entity_id, None)
         if self._turn_on_waiting() or any(
-            self._awaited_power(entity_id) is not None for entity_id in self._lights
+            self._may_still_change_power(entity_id) for entity_id in self._lights
         ):
             return  # another command may still light, or darken, the room
         if on:
