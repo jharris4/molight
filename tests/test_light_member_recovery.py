@@ -138,6 +138,17 @@ async def _tick(hass: HomeAssistant, freezer, seconds: float) -> None:
     await settle(hass)
 
 
+def _age_expectations(hass: HomeAssistant, seconds: float) -> None:
+    outer = next(
+        entity
+        for entity in hass.data["entity_components"]["light"].entities
+        if entity.entity_id == OUTER
+    )
+    for expectations in outer._echo_expectations.values():
+        for expectation in expectations:
+            expectation.issued -= seconds
+
+
 def _lit(hass: HomeAssistant, lights: list[str] = REALS) -> list[str]:
     return [light for light in lights if hass.states.get(light).state == "on"]
 
@@ -296,6 +307,46 @@ async def test_missed_turn_on_ends_with_its_on_period(
 
     assert calls == []
     assert _lit(hass) == [R1]
+
+
+async def test_real_light_back_lit_after_an_off_by_hand_turns_the_light_on(
+    hass: HomeAssistant, virtual_light_behavior_variant
+) -> None:
+    """The on-period ended with no command, so the turn-on that the real light
+    missed is over too: lit past the settle time is no late reply to it."""
+    bulbs = await _bulbs(hass)
+    await setup_entries(hass, _regular())
+    await _drop(hass, bulbs[1])
+    await _call(hass, "turn_on", OUTER)
+    await _by_hand(hass, bulbs[0], on=False)
+    await _by_hand(hass, bulbs[2], on=False)
+    assert _attrs(hass)["molight_state"] == STATE_IDLE
+    _age_expectations(hass, 10)
+
+    await _back(hass, bulbs[1], on=True)
+
+    assert hass.states.get(OUTER).state == "on"
+    assert _attrs(hass)["molight_state"] == STATE_ACTIVE
+    assert _attrs(hass)["finishes_at"] is not None
+
+
+async def test_real_light_back_lit_after_a_turn_off_turns_the_light_on(
+    hass: HomeAssistant, virtual_light_behavior_variant
+) -> None:
+    """The same when a turn-off through the virtual light ended the on-period."""
+    bulbs = await _bulbs(hass)
+    await setup_entries(hass, _regular())
+    await _drop(hass, bulbs[1])
+    await _call(hass, "turn_on", OUTER)
+    await _call(hass, "turn_off", OUTER)
+    assert _attrs(hass)["molight_state"] == STATE_IDLE
+    _age_expectations(hass, 10)
+
+    await _back(hass, bulbs[1], on=True)
+
+    assert hass.states.get(OUTER).state == "on"
+    assert _attrs(hass)["molight_state"] == STATE_ACTIVE
+    assert _attrs(hass)["finishes_at"] is not None
 
 
 async def test_redundant_turn_on_does_not_relight_a_real_light_switched_off_since(

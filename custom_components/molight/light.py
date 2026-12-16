@@ -5432,6 +5432,11 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         self._commanded_power = {
             member: on for member, on in self._commanded_power.items() if not on
         }
+        # Its late reply is then a real light that is on, not that turn-on's echo.
+        for expectations in self._echo_expectations.values():
+            for expectation in expectations:
+                if expectation.on:
+                    expectation.overtaken = True
         if manual:
             self._last_off_manual = datetime.now(UTC)
             self._manual_off_cleared = False

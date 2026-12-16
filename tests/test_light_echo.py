@@ -814,6 +814,30 @@ async def test_late_off_after_our_on_is_physical(
 
 
 @pytest.mark.asyncio
+async def test_late_reply_after_the_light_was_switched_off_by_hand_is_a_turn_on(
+    hass: HomeAssistant,
+) -> None:
+    """A slow real light lit after the other was switched off by hand, past the
+    settle time, is on with the virtual light off: a physical turn-on."""
+    slow = "light.slow"
+    await _setup(hass, make_light_entry(name="Test Light", lights=[MEMBER, slow]))
+    hass.states.async_set(slow, "off")
+    await settle(hass)
+    contexts = _member_contexts(hass)
+    await _virtual(hass, "turn_on")
+    await _write(hass, "on", contexts[-1])
+    await _write(hass, "off", Context())
+    assert _attrs(hass)["molight_state"] == STATE_IDLE
+    _age_expectations(hass, 4)
+
+    hass.states.async_set(slow, "on", context=contexts[-1])
+    await settle(hass)
+
+    assert hass.states.get(VIRTUAL).state == "on"
+    assert _attrs(hass)["molight_state"] == STATE_ACTIVE
+
+
+@pytest.mark.asyncio
 async def test_late_partial_reply_is_physical(
     hass: HomeAssistant, light_entry: MockConfigEntry
 ) -> None:
