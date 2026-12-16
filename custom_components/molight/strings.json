@@ -1988,5 +1988,17 @@
       "title": "Turn-on trigger {position} of {entity} could not be set up",
       "description": "Home Assistant reported: {error}. The trigger does nothing until it is corrected; the light's other triggers still work. Correct or remove it in Configure."
     }
+  },
+  "services": {
+    "extend_timer": {
+      "name": "Extend timer",
+      "description": "Adds time to a virtual light's running turn-off timer. During the off warning, the warning is cancelled and the timer runs for this long from now. Does nothing while no timer is running.",
+      "fields": {
+        "duration": {
+          "name": "Duration",
+          "description": "How much time to add, from 1 second to 24 hours."
+        }
+      }
+    }
   }
 }

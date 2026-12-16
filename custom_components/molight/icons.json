@@ -1,0 +1,7 @@
+{
+  "services": {
+    "extend_timer": {
+      "service": "mdi:timer-plus"
+    }
+  }
+}

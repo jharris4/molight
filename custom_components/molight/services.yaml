@@ -1,0 +1,11 @@
+extend_timer:
+  target:
+    entity:
+      integration: molight
+      domain: light
+  fields:
+    duration:
+      required: true
+      example: "00:30:00"
+      selector:
+        duration:

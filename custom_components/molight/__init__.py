@@ -4,15 +4,23 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
+import voluptuous as vol
+from homeassistant.components.light import DOMAIN as LIGHT_DOMAIN
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_RESTORED
 from homeassistant.core import CoreState, callback
-from homeassistant.helpers import config_validation as cv, entity_registry as er
+from homeassistant.helpers import (
+    config_validation as cv,
+    entity_registry as er,
+    service,
+)
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
 from .const import (
+    ATTR_DURATION,
     CONF_BRIGHTNESS_STEP,
     CONF_CLEAR_AFTER_UNAVAILABLE_TIMEOUT,
     CONF_DOOR_SENSOR,
@@ -58,6 +66,7 @@ from .const import (
     PLATFORMS_BY_ENTITY_TYPE,
     REMOTE_ACTION_FIELDS,
     SCHEDULE_MODE_GATE_TURN_OFF,
+    SERVICE_EXTEND_TIMER,
 )
 from .helpers import VIRTUAL_LIGHT_TYPES, entry_settings
 from .issues import (
@@ -117,10 +126,25 @@ _ENTITY_ID_LIST_KEYS = (
 )
 # How long an entity may take to report under its new entity ID (seconds).
 ENTITY_ID_CHANGE_SETTLE_SECONDS = 10
+# What one extend_timer call may add to a timer.
+MIN_EXTEND = timedelta(seconds=1)
+MAX_EXTEND = timedelta(hours=24)
 
 
 async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
-    """Follow entity ID changes for as long as Home Assistant runs."""
+    """Register the action, and follow entity ID changes while Home Assistant runs."""
+    service.async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        SERVICE_EXTEND_TIMER,
+        entity_domain=LIGHT_DOMAIN,
+        func="async_extend_timer",
+        schema={
+            vol.Required(ATTR_DURATION): vol.All(
+                cv.positive_time_period, vol.Range(min=MIN_EXTEND, max=MAX_EXTEND)
+            )
+        },
+    )
     entity_id_changed: dict[str, str] = hass.data.setdefault(DATA_ENTITY_ID_CHANGED, {})
     removed: set[str] = hass.data.setdefault(DATA_REMOVED, set())
     # Entity ID changes whose entity has yet to report under the new one.

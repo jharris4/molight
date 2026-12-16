@@ -228,7 +228,7 @@ At the top level:
 |---|---|
 | `molight_state` | Current state-machine state, as a lowercase value: `idle`, `active`, `occupied`, `countdown`, `scheduled`, `standby`, `effect`, `warn` |
 | `auto_off_held` | Whether auto-off is currently held (Auto-off switch off or a keep-on entity on) |
-| `finishes_at` | Timestamp of when the running turn-off timer and any off warning stages after it finish: the light then turns off, or drops to [standby](#standby). Null while no timer runs: off, occupied, in a follow-mode window, at standby, auto-off held or a blank turn-off timeout. It does not predict anything that can end the on-period sooner, such as a schedule end, going bright or a turn-off trigger. Not restored: a restart starts a fresh timer |
+| `finishes_at` | Timestamp of when the running turn-off timer and any off warning stages after it finish: the light then turns off, or drops to [standby](#standby). Null while no timer runs: off, occupied, in a follow-mode window, at standby, auto-off held or a blank turn-off timeout. It does not predict anything that can end the on-period sooner, such as a schedule end, going bright or a turn-off trigger. Not restored: a restart starts a fresh timer, which finishes no earlier than an [extended](#extending-the-timer) end |
 | `turned_on_by` | Why the current on-period started: the `reason` of the `turned_on` [event](#events) that began it. It does not change during the on-period: a dim, a second visit or a turn-on of a light that is on leaves it, and raising a light from standby starts a new one. Null while the light is off or at [standby](#standby), and while it is on with no `turned_on` sent: a real light lit by MoLight's own select call or left on after a failed command, or a light at standby that a schedule boundary left on. A restart keeps it while the on-period goes on |
 | `turned_off_by` | Why the light last turned off: the `reason` of its last `turned_off` [event](#events), leaving out those with `standby` set. Null while the light is on or at [standby](#standby), until its first `turned_off`, and again until the next one if it was on at a restart. A turn-on that ends while it waits for its [selection](#turn-on-selection), cancelled or turned off, sends no `turned_off`, so the light then shows the earlier reason again. A restart that finds the light still off keeps it |
 | `schedule_state` | Whether the light's schedule is `on` or `off` now: a copy of the schedule's own state, for a dashboard. With a gate-mode schedule, occupancy, a door or a turn-on trigger can turn the light on only while it is `on`. It says nothing about the other things that can keep the light off, such as a bright room. Null when the light has no schedule and while the schedule is missing, `unavailable` or `unknown`. Not recorded, and not restored: a restart reads the schedule again |
@@ -310,7 +310,7 @@ How long a forced-off light's on-period can still be resumed:
 
 - **Until the later of two moments:** when the timer that going bright interrupted would have finished, and one turn-off timeout after the room was last occupied (the `latest_occupied_time` of the occupancy or maintain occupancy sensor).
 - **The interrupted timer** is the one running at that moment, however it was started or restarted: a turn-on, a physical dim or recolor, a released keep-on entity or Auto-off switch, a sensor clearing, a door, or a schedule boundary. Its end is saved as `bright_resume_until`, so a restart keeps it.
-- **A light that presence was holding** had no timer running: someone was there when going bright turned it off, so it counts as lasting one timeout from that moment, or longer if the sensors then report a later departure.
+- **A light that presence was holding** had no timer running: someone was there when going bright turned it off, so it counts as lasting one timeout from that moment, or longer if the sensors then report a later departure or its timer was [extended](#extending-the-timer) past that.
 - **A light in its off warning sequence** had no timer left either, and only a recent `latest_occupied_time` brings it back.
 - **Other endings are final:** an on-period that ended any other way (a manual off, the timer, a schedule window ending) is never resumed, and one that going bright cut short is over as soon as such an end comes while the light is off: a manual off, a **Gate and turn off** window ending, or a Virtual Scheduled Light's *Turn off* schedule end, the last also when crossed while Home Assistant was down. *Keep state* and *Switch state* carry an on-period past the end, so they still resume it.
 
@@ -351,7 +351,7 @@ A schedule window has a **start**, when the schedule sensor goes `off → on` (2
 - **The three Gate modes** behave identically outside the window and at the start, and differ only at the end:
   - *Outside the window*, occupancy and the door cannot turn the light on. Manual control still works.
   - *At the start*, the gate lifts and presence that is already standing is re-checked: if the light is off and it is dark, the occupancy sensor already being occupied (or an **Open & close** door already open) turns it on; if the light is already on, that presence is adopted as `OCCUPIED`. Nothing is turned off at the start. This is why a hallway light can come on at 22:00 with nobody walking in: its motion sensor was already on.
-  - *At the end*, for a light that is still on: **Gate and turn off** (`gate_turn_off`) forces it off. **Gate and switch state** (`gate_switch`) recalculates its state and timer from current illuminance and presence plus the occupancy and maintain occupancy sensors' `latest_occupied_time`, which can leave it on, start a timer, or find it already due. **Gate and keep state** (`gate_keep`) leaves its state, hold, warning and timer untouched.
+  - *At the end*, for a light that is still on: **Gate and turn off** (`gate_turn_off`) forces it off. **Gate and switch state** (`gate_switch`) recalculates its state and timer from current illuminance and presence plus the occupancy and maintain occupancy sensors' `latest_occupied_time`, which can leave it on, start a timer, or find it already due (a light whose timer was [extended](#extending-the-timer) stays on at least until its extended end). **Gate and keep state** (`gate_keep`) leaves its state, hold, warning and timer untouched.
 
 Take a hallway light gated 22:00 to 06:00 with a 5-minute timeout, and someone walking in at 05:58: under **Gate and turn off** the light goes out at 06:00; under **Gate and keep state** its timer finishes normally at 06:03; under **Gate and switch state** the finish time is recalculated at 06:00 from when occupancy last saw them.
 
@@ -406,6 +406,34 @@ Details:
 - **Unavailable keep-on entities:** one dropping to `unavailable`/`unknown` keeps its last known value (an unavailable keep-on entity never reads as releasing its hold, or as starting one). The one exception is startup, where there is no last known value to hold: a keep-on entity that is unavailable, unknown, or missing counts as not holding.
 - **Restarts:** the Auto-off switch's state survives restarts, and a held light adopted at startup won't start a timer.
 - **Deleted or disabled:** disabling or deleting the Auto-off switch entity releases its hold straight away, since such a switch can't be turned back on; re-enabling a disabled one brings back the state it had. A keep-on entity that is deleted or disabled stops holding in the same way.
+
+### Extending the timer
+
+The `molight.extend_timer` action adds time to the running turn-off timer, for a dashboard button or a voice command that keeps the lights on a while longer:
+
+```yaml
+action: molight.extend_timer
+target:
+  entity_id: light.kitchen
+data:
+  duration:
+    minutes: 30
+```
+
+The target is a Virtual Light or a Virtual Scheduled Light. `duration` is required, from 1 second to 24 hours.
+
+- **While the timer runs**, it finishes that much later, and `finishes_at` shows the new end. A second call adds again. This includes the short timer after a false detection.
+- **During the off warning**, the warning is cancelled, the pre-warning brightness and color are restored, and the timer runs for `duration` from now.
+- **While no timer runs**, nothing happens: the light is off, occupied, in a follow-mode window or at [standby](#standby), auto-off is [held](#holding-auto-off), or the turn-off timeout is blank. The action never turns a light on.
+
+The extended end stands for the rest of the on-period: no timer that starts later finishes before it.
+
+- **The light stays on until the later of the two ends** when the room clears after more motion, when the light is turned on again, dimmed or recolored, when an auto-off hold is released, and when a *Switch state* or **Gate and switch state** schedule end recalculates the timer. A false detection does not cut it short.
+- **Everything else that ends the on-period still turns the light off now**, and the extended end is forgotten: a manual off, a turn-off trigger, the end of a follow or **Gate and turn off** window, a *Turn off* schedule end, and going bright in illuminance **Control** mode. If the room gets dark again before the extended end, the light comes back for the time left, as after any bright spell, and timers started after that are normal ones.
+- **The off warning still follows** when the timer finishes. A re-trigger during it starts a normal timer.
+- **A restart or a settings change** keeps the extended end while the light is on (see [Restarts and unavailability](#restarts-and-unavailability)).
+
+Only the light that the action is called on changes. A virtual light inside it can still turn itself off at the end of its own timer (see [Wrapping another virtual light](#wrapping-another-virtual-light)).
 
 ### No turn-off timeout
 
@@ -547,6 +575,7 @@ An optional **turn-on selection entity** lets MoLight choose a preset, theme, mo
 - Real lights already on at startup are adopted (`ACTIVE` with a fresh timer); an occupied occupancy sensor (when dark and, with a gate-mode schedule, inside its window) is adopted as `OCCUPIED`.
 - A restart landing mid-warning restores the pre-warning brightness and color on real lights that are still lit. Real lights found off, as during an effect stage that blinks them off, stay off: the automatic turn-off counts as done, and the room is only lit again if the ordinary startup rules light it.
 - Editing a virtual light's options reloads it. If its real lights are on, it adopts them as the startup rules would: an active follow window adopts them as `SCHEDULED`, an auto-off hold keeps them on without a timer, and otherwise they get a fresh timer, so a running timer restarts with the new timeout. With a **Match the schedule after a restart** choice, a follow-mode light found off inside its schedule window or on outside it is also turned on or off at that reload, as after a restart.
+- A timer [extended](#extending-the-timer) before the restart or reload still counts while the light is on: the fresh timer finishes no earlier than the extended end. After a crash the extended end may not have been saved, and then only the fresh timer runs.
 
 **A manual off across a restart**
 
@@ -564,9 +593,10 @@ A light whose last change was a manual off stays off over presence it already ha
 
 A real light that is still loading, `unavailable` or `unknown` when startup finishes is not taken to be off, so what the restart had to settle stays owed to it until it reports.
 
-- If it reports lit, a missed follow-mode or *Turn off* schedule end turns it off (under an auto-off hold it stays on and the end applies when the hold releases), a missed *Switch state* end recalculates it, and an interrupted warning restores its pre-warning brightness and color instead of mirroring the warning's. If it reports off there is nothing left to do.
+- If it reports lit, a missed follow-mode or *Turn off* schedule end turns it off (under an auto-off hold it stays on and the end applies when the hold releases), a missed *Switch state* end recalculates it, an interrupted warning restores its pre-warning brightness and color instead of mirroring the warning's, and an [extended](#extending-the-timer) timer finishes no earlier than its extended end. If it reports off there is nothing left to do.
 - A turn-on in the meantime, or the next schedule window starting, replaces a missed end, so a light lit on purpose is never turned off by it; a turn-off does not.
-- What is owed is kept in the saved attributes and survives another restart, with two exceptions. A missed *Switch state* end is forgotten: after a second restart that real light is adopted with a fresh timer. A warning restore is only kept while the virtual light is off: if another real light of the group was readable and has the virtual light on again, a second restart before the unreadable one loads leaves it at the warning's brightness and color, which the virtual light then reports, until the next command.
+- A turn-on or a turn-off in the meantime drops an extended end, and so does the end passing: that on-period is over.
+- What is owed is kept in the saved attributes and survives another restart, with three exceptions. An extended end is forgotten: after a second restart that real light is adopted with a fresh timer. A missed *Switch state* end is forgotten in the same way. A warning restore is only kept while the virtual light is off: if another real light of the group was readable and has the virtual light on again, a second restart before the unreadable one loads leaves it at the warning's brightness and color, which the virtual light then reports, until the next command.
 
 **A real light that loads late or comes back from `unavailable`**
 
@@ -635,7 +665,7 @@ Crossing the schedule boundary in either direction switches which settings are u
 - **Switch state** differs from **Keep state** in that one respect only: on the `on → off` boundary it recalculates an already-on light's running state and timer from the outside settings.
   - An off warning sequence still running is canceled first and the pre-warning brightness and color restored.
   - Bright outside illuminance in **Control** mode forces the light off; an occupied occupancy or maintain occupancy sensor, or an **Open & close** door, adopts it as `OCCUPIED`.
-  - Otherwise the remaining time is calculated from the outside occupancy and maintain occupancy sensors' `latest_occupied_time`. With no occupancy or maintain occupancy sensor set, or with no usable `latest_occupied_time`, the outside settings receive a fresh timer. If the resulting finish time has already passed, the outside settings' off warning sequence and automatic turn-off settings apply immediately.
+  - Otherwise the remaining time is calculated from the outside occupancy and maintain occupancy sensors' `latest_occupied_time`. With no occupancy or maintain occupancy sensor set, or with no usable `latest_occupied_time`, the outside settings receive a fresh timer. If the resulting finish time has already passed, the outside settings' off warning sequence and automatic turn-off settings apply immediately. A light whose timer was [extended](#extending-the-timer) stays on at least until its extended end in either case.
   - While Auto-off is held, the state is still recalculated but its timer or off is suppressed; releasing the hold follows the normal hold-release rules, including a fresh timer when no other current rule keeps or turns the light off.
   - A window end missed during a restart is caught up exactly once at startup, with the same recalculation.
 - **Turn off** uses the inside settings' auto-off transition as the light switches to the outside settings.

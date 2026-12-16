@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **More attributes for a dashboard** on a light: `schedule_state` and
   `schedule_next_change` (whether its schedule is on now, and when it next turns on or
   off) and `turned_off_by` (what last turned the light off).
+- **`molight.extend_timer`**, an action that adds time to a light's running turn-off
+  timer. The light stays on at least until the new end.
 
 ## [2.2.0] - 2026-12-14
 

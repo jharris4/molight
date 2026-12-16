@@ -1006,12 +1006,18 @@ class _Owed:
     look: tuple[int | None, dict | None] | None = None
     # Each member's own pre-warning look, as _pre_warn_members.
     member_looks: dict[str, _Look | None] = field(default_factory=dict)
+    # The end that the extend_timer action gave the interrupted on-period.
+    extended_until: datetime | None = None
 
     def ends(self) -> bool:
         """Return True while an off is owed: a missed end, or the match outside."""
         return (
             self.end_off or self.end_switch or self.window is not None or self.outside
         )
+
+    def anything(self) -> bool:
+        """Return True while any decision is still owed."""
+        return self.ends() or self.look is not None or self.extended_until is not None
 
 
 @dataclass(frozen=True)
@@ -1240,6 +1246,9 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         self._timer_unsub: CALLBACK_TYPE | None = None
         # When the armed timer finishes, None while none is armed.
         self._timer_finishes_at: datetime | None = None
+        # The extended end: no timer that starts later in this on-period
+        # finishes before it. Like _timer_finishes_at, without the stages.
+        self._extended_until: datetime | None = None
         # Why the armed timer turns the light off: timer, or false_detection.
         self._timer_reason = REASON_TIMER
         # Context ids of our own light service calls: while a command settles,
@@ -1563,12 +1572,13 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 self._pre_warn_brightness is not None
                 or self._pre_warn_color is not None
             )
+            extra = await self.async_get_last_extra_data()
+            saved = extra.as_dict() if extra is not None else {}
             if self._warning_active:
-                extra = await self.async_get_last_extra_data()
-                self._pre_warn_members = _restored_looks(
-                    (extra.as_dict() if extra is not None else {}).get(
-                        "pre_warn_members"
-                    )
+                self._pre_warn_members = _restored_looks(saved.get("pre_warn_members"))
+            with contextlib.suppress(ValueError, TypeError):
+                self._extended_until = datetime.fromisoformat(
+                    saved.get("extended_until")
                 )
             self._show_restored(last)
 
@@ -2298,6 +2308,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             else None
         )
         member_looks = self._pre_warn_members
+        extended_until = self._extended_until
         self._adopt_members(commanded=commanded)
         unreadable = self._unreadable_members()
         # A missed end is only owed while the light is off: a new on-period
@@ -2311,8 +2322,9 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             outside=off and self._restart_matches_outside(),
             look=look,
             member_looks=member_looks,
+            extended_until=extended_until if off else None,
         )
-        if unreadable and (owed.ends() or owed.look is not None):
+        if unreadable and owed.anything():
             self._owed = owed
             self.async_write_ha_state()
 
@@ -2360,6 +2372,9 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             else awaited
             for e in self._lights
         )
+        if not self._attr_is_on:
+            # Whatever lights it from here begins a new on-period.
+            self._extended_until = None
         self._members_seen |= {
             e for e in self._lights if self._member_is_lit(e) is not None
         }
@@ -3234,6 +3249,11 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         Returns True when that handled the report.
         """
         owed = self._owed
+        if owed.extended_until and owed.extended_until <= datetime.now(UTC):
+            # That on-period would have ended by now: a light on is a new one.
+            self._drop_owed_extended_end()
+            if self._owed is None:
+                return False
         owed.members.discard(entity_id)
         if lit and not self._is_lit():
             # The on-period the restart interrupted is still running on this
@@ -3246,6 +3266,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 self._warning_active = True
                 self._pre_warn_brightness, self._pre_warn_color = owed.look
                 self._pre_warn_members = owed.member_looks
+            self._extended_until = owed.extended_until
             self._seed_from_members()
             return True
         handled = False
@@ -3278,11 +3299,20 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
     def _close_owed_ends(self) -> None:
         """Drop a missed schedule end still owed: a new on-period replaces it."""
         owed = self._owed
-        if owed is None or not owed.ends():
+        if owed is None:
             return
         owed.end_off = owed.end_switch = owed.outside = False
         owed.window = None
-        if owed.look is None:
+        if not owed.anything():
+            self._owed = None
+
+    def _drop_owed_extended_end(self) -> None:
+        """Drop an extended end still owed: the light was turned on or off since."""
+        owed = self._owed
+        if owed is None:
+            return
+        owed.extended_until = None
+        if not owed.anything():
             self._owed = None
 
     def _owed_look(self) -> tuple[int | None, dict | None] | None:
@@ -4234,7 +4264,14 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             # The state switches now, while the usual hold policy suppresses
             # the newly calculated automatic turn-off until the hold is released.
             self.async_write_ha_state()
-        elif duration is not None and duration <= 0:
+        elif (
+            duration is not None
+            and duration <= 0
+            and (
+                self._extended_until is None
+                or self._extended_until <= datetime.now(UTC)
+            )
+        ):
             # An automatic turn-off is due. The now-active stage durations decide
             # whether this is immediate or enters an off warning sequence.
             self._begin_warning()
@@ -5299,6 +5336,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             # Turning the light back on after a manual off rejoins standby.
             self._standby_suppressed = False
         self._close_owed_ends()
+        self._drop_owed_extended_end()
         # Set before the hold checks: gate modes that only block an off light
         # turning on let occupancy hold this turn-on outside the schedule window.
         self._attr_is_on = True
@@ -5373,7 +5411,10 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 resume_until = datetime.now(UTC) + timedelta(
                     seconds=self._turn_off_timeout
                 )
+                if self._extended_until is not None:
+                    resume_until = max(resume_until, self._extended_until)
         self._cancel_timer()
+        self._extended_until = None
         self._command_generation += 1
         self._resend_after_select = False
         # A turn-on that a member never answered ends with the on-period.
@@ -5416,13 +5457,40 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             # Auto-off held: the state changes as usual but no
             # timer is armed; releasing the hold starts a fresh one.
             return
+        now = datetime.now(UTC)
         if duration is None:
             if self._turn_off_timeout is None:
                 return  # a blank timeout: the lights stay on
             duration = self._turn_off_timeout
-            self._fresh_timer_started = datetime.now(UTC)
-        self._timer_finishes_at = datetime.now(UTC) + timedelta(seconds=duration)
-        self._timer_unsub = async_call_later(self.hass, duration, self._timer_finished)
+            self._fresh_timer_started = now
+        finishes_at = now + timedelta(seconds=duration)
+        if self._extended_until is not None:  # never during a warning
+            finishes_at = max(finishes_at, self._extended_until)
+        self._timer_finishes_at = finishes_at
+        self._timer_unsub = async_call_later(
+            self.hass, (finishes_at - now).total_seconds(), self._timer_finished
+        )
+
+    async def async_extend_timer(self, duration: timedelta) -> None:
+        """Make the running timer finish later, for the extend_timer action.
+
+        An off warning is cancelled, and the timer then runs for duration from
+        now. Without a running timer there is nothing to extend. The new end
+        stands for the rest of the on-period: see _start_timer.
+        """
+        if self._timer_finishes_at is None:
+            return
+        self._occupancy_lit_lights = False  # a person asked for this end
+        in_warning = self._in_warning()
+        start = datetime.now(UTC) if in_warning else self._timer_finishes_at
+        self._extended_until = start + duration
+        if in_warning:
+            self._machine_state = STATE_ACTIVE
+        self._start_timer(0)
+        if in_warning:
+            # After the timer: the restore writes the state.
+            self._restore_pre_warning()
+        self.async_write_ha_state()
 
     async def _timer_finished(self, _now: datetime) -> None:
         self._timer_unsub = None
@@ -5499,6 +5567,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             self._restored_on = False  # consumers know what the light did since
         if event_type == EVENT_TURNED_OFF:
             self._turned_on_by = None
+            self._extended_until = None
             if not attributes["standby"]:
                 self._turned_off_by = attributes["reason"]
         elif event_type == EVENT_TURNED_ON and not attributes["standby"]:
@@ -5593,6 +5662,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         earlier stage is disabled, so both durations at 0 behaves exactly like
         an immediate off.
         """
+        self._extended_until = None  # used up
         self._warning_active = True
         self._pre_warn_brightness = self._attr_brightness
         self._pre_warn_color = self._current_color()
@@ -5939,6 +6009,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         if on:
             self._clear_bright_forced_off()
             self._close_owed_ends()
+            self._drop_owed_extended_end()
             if color and self._owed is not None and self._owed.look is not None:
                 # Unreadable members owe the color named last, not the look's.
                 self._owed.look = (self._owed.look[0], color)
@@ -5949,6 +6020,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             ):
                 # Nor their own looks, once a command named another.
                 self._owed.member_looks = {}
+        elif members is None:
+            self._drop_owed_extended_end()
         context = Context()
         self._self_context_ids.append(context.id)
         if (not on and members is None) or virtual:
@@ -6332,14 +6405,23 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
 
     @property
     def extra_restore_state_data(self) -> RestoredExtraData:
-        """Save each member's pre-warning look while the attributes name one."""
+        """Save the extended end, and each member's pre-warning look.
+
+        The looks only while the attributes name one.
+        """
         if self._warning_active:
             looks = self._pre_warn_members
         elif self._owed_look() is not None:
             looks = self._owed.member_looks
         else:
             looks = {}
-        return RestoredExtraData({"pre_warn_members": looks})
+        extended_until = self._extended_until
+        return RestoredExtraData(
+            {
+                "pre_warn_members": looks,
+                "extended_until": extended_until and extended_until.isoformat(),
+            }
+        )
 
     @property
     def extra_state_attributes(self) -> dict:

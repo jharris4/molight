@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant, callback
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.molight.const import (
+    DOMAIN,
     DOOR_MODE_OPEN,
     DOOR_MODE_OPEN_CLOSE,
     ILLUMINANCE_MODE_CONTROL,
@@ -45,6 +46,9 @@ from tests.conftest import (
 pytestmark = pytest.mark.usefixtures("virtual_light_behavior_variant")
 
 OCC = "binary_sensor.occ"
+MAINTAIN = "binary_sensor.maintain"
+DOOR = "binary_sensor.door"
+KEEP_ON = "input_boolean.keep_on"
 ILLUM = "binary_sensor.illum"
 SCHED = "binary_sensor.sched"
 REAL = "light.real_1"
@@ -2511,3 +2515,72 @@ async def test_member_on_at_brightness_zero_keeps_running_timer(
     state = _state(hass)
     assert state.state == "off"
     assert state.attributes["molight_state"] == STATE_IDLE
+
+
+# ---------------------------------------------------------------------------
+# An extended timer: no later timer finishes before the extended end
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("added", [10, 600])
+@pytest.mark.parametrize(
+    "started_by", ["turn_on", "dim", "occupancy", "maintain", "door", "hold", "dark"]
+)
+async def test_extended_end_outlasts_a_timer_that_starts_later(
+    hass: HomeAssistant, freezer, started_by: str, added: int
+) -> None:
+    """Whatever starts the next timer, the light stays on until the later end."""
+    sensors = {"occupancy": OCC, "maintain": MAINTAIN, "door": DOOR, "hold": KEEP_ON}
+    for entity_id in (*sensors.values(), ILLUM, REAL):
+        hass.states.async_set(entity_id, "off")
+    await setup_entries(
+        hass,
+        make_light_entry(
+            occupancy=OCC,
+            maintain=MAINTAIN,
+            door=DOOR,
+            door_mode=DOOR_MODE_OPEN_CLOSE,
+            keep_on_entities=[KEEP_ON],
+            illuminance=ILLUM,
+            illuminance_mode=ILLUMINANCE_MODE_CONTROL,
+        ),
+    )
+    hass.states.async_set(REAL, "on", {"brightness": 200})
+    await settle(hass)
+    await hass.services.async_call(
+        DOMAIN,
+        "extend_timer",
+        {"entity_id": VIRTUAL, "duration": added},
+        blocking=True,
+    )
+    extended_end = datetime.now(UTC) + timedelta(seconds=60 + added)
+
+    await _tick(hass, freezer, 30)
+    normal_end = datetime.now(UTC) + timedelta(seconds=60)
+    if started_by == "turn_on":
+        await hass.services.async_call(
+            "light", "turn_on", {"entity_id": VIRTUAL}, blocking=True
+        )
+    elif started_by == "dim":
+        hass.states.async_set(REAL, "on", {"brightness": 100})
+    elif started_by == "dark":
+        # A bright spell resumes the on-period that it cut short, no longer one.
+        normal_end = extended_end
+        hass.states.async_set(ILLUM, "on")
+        await settle(hass)
+        assert _state(hass).state == "off"
+        hass.states.async_set(ILLUM, "off")
+    else:
+        hass.states.async_set(sensors[started_by], "on")
+        await settle(hass)
+        assert _state(hass).attributes["finishes_at"] is None
+        hass.states.async_set(sensors[started_by], "off")
+    await settle(hass)
+
+    end = max(extended_end, normal_end)
+    assert _state(hass).attributes["finishes_at"] == end.isoformat()
+    await _tick(hass, freezer, (end - datetime.now(UTC)).total_seconds() - 1)
+    assert _state(hass).state == "on"
+    await _tick(hass, freezer, 1)
+    assert _state(hass).state == "off"

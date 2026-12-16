@@ -2,6 +2,9 @@
 
 DOMAIN = "molight"
 
+SERVICE_EXTEND_TIMER = "extend_timer"
+ATTR_DURATION = "duration"
+
 # Config entry version; 2 renamed the settings keys after their field labels.
 CONFIG_ENTRY_VERSION = 2
 # Minor version; 2 made the turn-on selection entity a list under a plural key.

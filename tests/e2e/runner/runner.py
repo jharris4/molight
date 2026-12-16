@@ -2065,13 +2065,29 @@ def run_timeout_warning_scenario(
     )
 
     set_timer_motion(client, False)
+    counting = wait_machine_state(client, "countdown", VIRTUAL_TIMER_LIGHT)
+    finishes_at = datetime.fromisoformat(counting["attributes"]["finishes_at"])
+    client.call_service(
+        "molight",
+        "extend_timer",
+        {"entity_id": VIRTUAL_TIMER_LIGHT, "duration": {"minutes": 30}},
+    )
+    extended = (finishes_at + timedelta(minutes=30)).isoformat()
+    client.wait_state(
+        VIRTUAL_TIMER_LIGHT,
+        lambda state: (
+            state["attributes"].get("finishes_at") == extended
+            and state["attributes"].get("molight_state") == "countdown"
+        ),
+        f"counting down to {extended}, 30 minutes later",
+    )
     client.call_service("light", "turn_off", {"entity_id": VIRTUAL_TIMER_LIGHT})
     client.wait_state(RAW_TIMER_LIGHT, lambda state: state["state"] == "off", "off")
     client.remove_entry(timer_entry_id)
     wait_entry_removed(client, timer_entry_id, "Temporary timer-light")
     print(
-        f"PASS: countdown, effect and warn stages, final off, and re-trigger cancel "
-        f"({bulb})"
+        f"PASS: countdown, effect and warn stages, final off, re-trigger cancel and "
+        f"extended timer ({bulb})"
     )
 
 

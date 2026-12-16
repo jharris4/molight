@@ -144,8 +144,11 @@ Requests that existing virtual entities answer:
 - Adaptive or circadian lighting computed by MoLight itself: Adaptive Lighting does it, and item 4
   lets the two share a light.
 - Controlling `switch` entities directly: Home Assistant's Switch as X helper wraps one as a light.
-- Services to extend or hold the timer: a turn-on trigger gives a light that is on a fresh timer, a
-  Timer helper holds it, and "turn off and stay off" is item 2.
+- A service to hold the timer: a Timer helper as a keep-on entity holds it, and "turn off and stay off"
+  is item 2.
+- An event when a timer is extended: `finishes_at` shows the new end, and an event type can never be
+  removed once added. Worth another look if someone needs to know afterwards why a light stayed on, or
+  wants an automation to react to it.
 - Remote hold to dim, more remote actions, targets per binding: the remote binds clicks to remote
   actions and no more; hold-to-dim doubles the per-integration event types re-checked on every Home
   Assistant bump, and the rest is one automation or a second remote entry.
