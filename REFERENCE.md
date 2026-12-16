@@ -229,6 +229,7 @@ At the top level:
 | `molight_state` | Current state-machine state, as a lowercase value: `idle`, `active`, `occupied`, `countdown`, `scheduled`, `standby`, `effect`, `warn` |
 | `auto_off_held` | Whether auto-off is currently held (Auto-off switch off or a keep-on entity on) |
 | `finishes_at` | Timestamp of when the running turn-off timer and any off warning stages after it finish: the light then turns off, or drops to [standby](#standby). Null while no timer runs: off, occupied, in a follow-mode window, at standby, auto-off held or a blank turn-off timeout. It does not predict anything that can end the on-period sooner, such as a schedule end, going bright or a turn-off trigger. Not restored: a restart starts a fresh timer, which finishes no earlier than an [extended](#extending-the-timer) end |
+| `extended_until` | Timestamp of the extended end that [`molight.extend_timer`](#extending-the-timer) set for this on-period: no timer finishes before it. Null when none is in force, and once it has passed. While a timer runs, `finishes_at` is that end or a later one, plus the off warning stages; while none runs, as in an occupied room, this is the only sign of it. A room that stays occupied past the end writes no new state, so a consumer should take a time in the past as none |
 | `turned_on_by` | Why the current on-period started: the `reason` of the `turned_on` [event](#events) that began it. It does not change during the on-period: a dim, a second visit or a turn-on of a light that is on leaves it, and raising a light from standby starts a new one. Null while the light is off or at [standby](#standby), and while it is on with no `turned_on` sent: a real light lit by MoLight's own select call or left on after a failed command, or a light at standby that a schedule boundary left on. A restart keeps it while the on-period goes on |
 | `turned_off_by` | Why the light last turned off: the `reason` of its last `turned_off` [event](#events), leaving out those with `standby` set. Null while the light is on or at [standby](#standby), until its first `turned_off`, and again until the next one if it was on at a restart. A turn-on that ends while it waits for its [selection](#turn-on-selection), cancelled or turned off, sends no `turned_off`, so the light then shows the earlier reason again. A restart that finds the light still off keeps it |
 | `schedule_state` | Whether the light's schedule is `on` or `off` now: a copy of the schedule's own state, for a dashboard. With a gate-mode schedule, occupancy, a door or a turn-on trigger can turn the light on only while it is `on`. It says nothing about the other things that can keep the light off, such as a bright room. Null when the light has no schedule and while the schedule is missing, `unavailable` or `unknown`. Not recorded, and not restored: a restart reads the schedule again |
@@ -409,7 +410,7 @@ Details:
 
 ### Extending the timer
 
-The `molight.extend_timer` action adds time to the running turn-off timer, for a dashboard button or a voice command that keeps the lights on a while longer:
+The `molight.extend_timer` action adds time to the running turn-off timer, or keeps a light with no timer running on at least that long, for a dashboard button or a voice command that keeps the lights on a while longer:
 
 ```yaml
 action: molight.extend_timer
@@ -424,7 +425,8 @@ The target is a Virtual Light or a Virtual Scheduled Light. `duration` is requir
 
 - **While the timer runs**, it finishes that much later, and `finishes_at` shows the new end. A second call adds again. This includes the short timer after a false detection.
 - **During the off warning**, the warning is cancelled, the pre-warning brightness and color are restored, and the timer runs for `duration` from now.
-- **While no timer runs**, nothing happens: the light is off, occupied, in a follow-mode window or at [standby](#standby), auto-off is [held](#holding-auto-off), or the turn-off timeout is blank. The action never turns a light on.
+- **While the light is on with no timer running**, because the room is occupied or auto-off is [held](#holding-auto-off), it stays on at least `duration` from now: the timer that starts once the room clears or the hold is released finishes no earlier. `extended_until` shows that end, and a second call adds to it. The end is a floor, not an addition: a room that clears late enough gets its usual timeout.
+- **Otherwise nothing happens:** the light is off, in a follow-mode window or at [standby](#standby), or it has a blank turn-off timeout and no timer running. The action never turns a light on.
 
 The extended end stands for the rest of the on-period: no timer that starts later finishes before it.
 
@@ -432,6 +434,21 @@ The extended end stands for the rest of the on-period: no timer that starts late
 - **Everything else that ends the on-period still turns the light off now**, and the extended end is forgotten: a manual off, a turn-off trigger, the end of a follow or **Gate and turn off** window, a *Turn off* schedule end, and going bright in illuminance **Control** mode. If the room gets dark again before the extended end, the light comes back for the time left, as after any bright spell, and timers started after that are normal ones.
 - **The off warning still follows** when the timer finishes. A re-trigger during it starts a normal timer.
 - **A restart or a settings change** keeps the extended end while the light is on (see [Restarts and unavailability](#restarts-and-unavailability)).
+
+A script that keeps a light on for two hours, whether or not its sensor sees anyone:
+
+```yaml
+sequence:
+  - action: light.turn_on
+    target:
+      entity_id: light.laundry
+  - action: molight.extend_timer
+    target:
+      entity_id: light.laundry
+    data:
+      duration:
+        hours: 2
+```
 
 Only the light that the action is called on changes. A virtual light inside it can still turn itself off at the end of its own timer (see [Wrapping another virtual light](#wrapping-another-virtual-light)).
 

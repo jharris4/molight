@@ -1992,7 +1992,7 @@
   "services": {
     "extend_timer": {
       "name": "Extend timer",
-      "description": "Adds time to a virtual light's running turn-off timer. During the off warning, the warning is cancelled and the timer runs for this long from now. Does nothing while no timer is running.",
+      "description": "Adds time to a virtual light's running turn-off timer. During the off warning, the warning is cancelled and the timer runs for this long from now. While the light is on with no timer running, occupied or with auto-off held, it stays on at least this long from now.",
       "fields": {
         "duration": {
           "name": "Duration",

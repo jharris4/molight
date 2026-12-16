@@ -2584,3 +2584,63 @@ async def test_extended_end_outlasts_a_timer_that_starts_later(
     assert _state(hass).state == "on"
     await _tick(hass, freezer, 1)
     assert _state(hass).state == "off"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("state", "until", "finishes"),
+    [
+        ("off", None, None),
+        ("timer", 60 + 600, 60 + 600 + 15),
+        ("warning", 600, 600 + 15),
+        ("occupancy", 600, None),
+        ("maintain", 600, None),
+        ("door", 600, None),
+        ("hold", 600, None),
+    ],
+)
+async def test_extend_timer_in_each_state(
+    hass: HomeAssistant, freezer, state: str, until: int | None, finishes: int | None
+) -> None:
+    """A running timer gets the time added; a lit light without one, a floor."""
+    sensors = {"occupancy": OCC, "maintain": MAINTAIN, "door": DOOR, "hold": KEEP_ON}
+    for entity_id in (*sensors.values(), REAL):
+        hass.states.async_set(entity_id, "off")
+    await setup_entries(
+        hass,
+        make_light_entry(
+            occupancy=OCC,
+            maintain=MAINTAIN,
+            door=DOOR,
+            door_mode=DOOR_MODE_OPEN_CLOSE,
+            keep_on_entities=[KEEP_ON],
+            warn_duration=15,
+        ),
+    )
+    if state != "off":
+        hass.states.async_set(REAL, "on", {"brightness": 200})
+        await settle(hass)
+    if state == "warning":
+        await _tick(hass, freezer, 60)
+    elif state in sensors:
+        hass.states.async_set(sensors[state], "on")
+        await settle(hass)
+    was = _state(hass).attributes["molight_state"]
+
+    await hass.services.async_call(
+        DOMAIN,
+        "extend_timer",
+        {"entity_id": VIRTUAL, "duration": 600},
+        blocking=True,
+    )
+    await settle(hass)
+
+    def _left(attribute: str) -> float | None:
+        raw = _state(hass).attributes[attribute]
+        if raw is None:
+            return None
+        return (datetime.fromisoformat(raw) - datetime.now(UTC)).total_seconds()
+
+    assert (_left("extended_until"), _left("finishes_at")) == (until, finishes)
+    now = STATE_ACTIVE if state == "warning" else was
+    assert _state(hass).attributes["molight_state"] == now

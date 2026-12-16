@@ -5491,10 +5491,21 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         """Make the running timer finish later, for the extend_timer action.
 
         An off warning is cancelled, and the timer then runs for duration from
-        now. Without a running timer there is nothing to extend. The new end
-        stands for the rest of the on-period: see _start_timer.
+        now. A light that is on with no timer, occupied or held, stays on at
+        least duration from now. The new end stands for the rest of the
+        on-period: see _start_timer.
         """
         if self._timer_finishes_at is None:
+            if self._turn_off_timeout is None or self._machine_state not in (
+                STATE_ACTIVE,
+                STATE_COUNTDOWN,
+                STATE_OCCUPIED,
+            ):
+                return  # no timer would ever use the end
+            now = datetime.now(UTC)
+            self._occupancy_lit_lights = False
+            self._extended_until = max(self._extended_until or now, now) + duration
+            self.async_write_ha_state()
             return
         self._occupancy_lit_lights = False  # a person asked for this end
         in_warning = self._in_warning()
@@ -6450,10 +6461,14 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         owed = self._owed
         look = self._owed_look()
         window = self._schedule_window_applied or (owed.window if owed else None)
+        extended = self._extended_until
         attributes = {
             "molight_state": self._machine_state,
             "auto_off_held": self._held,
             "finishes_at": _fmt(self._finishes_at()),
+            "extended_until": _fmt(
+                extended if extended and extended > datetime.now(UTC) else None
+            ),
             "turned_on_by": (
                 self._turned_on_by
                 if self.is_on and self._machine_state != STATE_STANDBY

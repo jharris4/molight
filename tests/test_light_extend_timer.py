@@ -1,6 +1,7 @@
 """The extend_timer action: add time to the running turn-off timer.
 
-The new end stands for the rest of the on-period: no timer that starts later
+With no timer running, the light stays on at least that long from now. The
+new end stands for the rest of the on-period: no timer that starts later
 finishes before it. Every test reads the published state, so an end that is
 set or dropped with no state write fails it.
 """
@@ -67,6 +68,7 @@ ILLUM = "binary_sensor.illum"
 SCHED = "binary_sensor.sched"
 SETTINGS_SCHEDULE = "binary_sensor.settings_schedule"
 KEEP_ON = "input_boolean.keep_on"
+SWITCH = "switch.matrix_light_auto_off"
 TRIGGER = "input_boolean.off_now"
 REAL = "light.real_1"
 REAL2 = "light.real_2"
@@ -93,6 +95,14 @@ def _now(hass: HomeAssistant, entity_id: str = VIRTUAL) -> tuple[str, float | No
     if raw is not None:
         left = (datetime.fromisoformat(raw) - datetime.now(UTC)).total_seconds()
     return attributes["molight_state"], left
+
+
+def _until(hass: HomeAssistant, entity_id: str = VIRTUAL) -> float | None:
+    """The seconds left until extended_until."""
+    raw = hass.states.get(entity_id).attributes["extended_until"]
+    if raw is None:
+        return None
+    return (datetime.fromisoformat(raw) - datetime.now(UTC)).total_seconds()
 
 
 async def _tick(hass: HomeAssistant, freezer, seconds: float) -> None:
@@ -143,8 +153,10 @@ async def _assert_next_on_period_is_normal(
 ) -> None:
     """The light is off, and nothing of the extended end is left over."""
     assert _now(hass, entity_id) == (STATE_IDLE, None)
+    assert _until(hass, entity_id) is None
     await _turn_on(hass, entity_id)
     assert _now(hass, entity_id) == (STATE_ACTIVE, left)
+    assert _until(hass, entity_id) is None
 
 
 # ---------------------------------------------------------------------------
@@ -179,6 +191,9 @@ async def test_adds_exactly_the_duration(
         end += added
         attributes = hass.states.get(VIRTUAL).attributes
         assert attributes["finishes_at"] == end.isoformat()
+        # The same end, without the effect and warn stages.
+        before_stages = end - timedelta(seconds=10 + WARN)
+        assert attributes["extended_until"] == before_stages.isoformat()
         assert attributes["molight_state"] == state
     # The real lights are left alone.
     assert light_targets(calls, "turn_on") == light_targets(calls, "turn_off") == []
@@ -259,40 +274,140 @@ async def test_does_nothing_while_off(hass: HomeAssistant) -> None:
 
 @both_light_types
 @pytest.mark.asyncio
-async def test_does_nothing_while_occupied(hass: HomeAssistant) -> None:
-    """No timer runs while the room is occupied."""
+async def test_keeps_an_occupied_light_on_at_least_the_duration(
+    hass: HomeAssistant, freezer
+) -> None:
+    """No timer runs yet: the one that starts later finishes no earlier."""
     hass.states.async_set(OCC, "off")
     await setup_entries(hass, make_light_entry(occupancy=OCC, warn_duration=WARN))
     await _set(hass, OCC, "on")
+    await _set(hass, REAL, "on", brightness=200)
+
+    calls = record_service_calls(hass)
     await _extend(hass)
     assert _now(hass) == (STATE_OCCUPIED, None)
-    await _set(hass, OCC, "off")
+    assert _until(hass) == ADDED
+    assert light_targets(calls, "turn_on") == light_targets(calls, "turn_off") == []
+
+    await _tick(hass, freezer, 100)
+    await _set(hass, OCC, "off", latest_occupied_time=datetime.now(UTC).isoformat())
+    assert _now(hass) == (STATE_COUNTDOWN, ADDED - 100 + WARN)
+    await _tick(hass, freezer, ADDED - 100)
+    assert _now(hass) == (STATE_WARN, WARN)
+    assert _until(hass) is None
+    await _tick(hass, freezer, WARN)
+    await _assert_next_on_period_is_normal(hass)
+
+
+@both_light_types
+@pytest.mark.asyncio
+async def test_a_normal_end_after_the_extended_one_stands(
+    hass: HomeAssistant, freezer
+) -> None:
+    """The extended end is a floor: a room left late gets its usual timeout."""
+    hass.states.async_set(OCC, "off")
+    await setup_entries(hass, make_light_entry(occupancy=OCC, warn_duration=WARN))
+    await _set(hass, OCC, "on")
+    await _set(hass, REAL, "on", brightness=200)
+    await _extend(hass)
+
+    await _tick(hass, freezer, ADDED - 20)
+    await _set(hass, OCC, "off", latest_occupied_time=datetime.now(UTC).isoformat())
     assert _now(hass) == (STATE_COUNTDOWN, FRESH)
 
 
 @both_light_types
 @pytest.mark.asyncio
-async def test_does_nothing_while_auto_off_is_held(hass: HomeAssistant) -> None:
-    """A held light has no timer, and its release starts a normal one."""
-    hass.states.async_set(KEEP_ON, "off")
-    await setup_entries(
-        hass, make_light_entry(keep_on_entities=[KEEP_ON], warn_duration=WARN)
-    )
-    await _turn_on(hass)
-    await _set(hass, KEEP_ON, "on")
+async def test_a_second_call_while_occupied_adds(hass: HomeAssistant, freezer) -> None:
+    """To the end still ahead, or to now once that end has passed."""
+    hass.states.async_set(OCC, "off")
+    await setup_entries(hass, make_light_entry(occupancy=OCC, warn_duration=WARN))
+    await _set(hass, OCC, "on")
+    await _set(hass, REAL, "on", brightness=200)
     await _extend(hass)
-    assert _now(hass) == (STATE_ACTIVE, None)
-    await _set(hass, KEEP_ON, "off")
-    assert _now(hass) == (STATE_ACTIVE, FRESH)
+    await _tick(hass, freezer, 7.3)
+    await _extend(hass, duration=600)
+    assert _now(hass) == (STATE_OCCUPIED, None)
+    assert _until(hass) == pytest.approx(ADDED + 600 - 7.3)
+
+    await _tick(hass, freezer, ADDED + 600)
+    await _set(hass, REAL, "on", brightness=150)
+    assert _now(hass) == (STATE_OCCUPIED, None)
+    assert _until(hass) is None
+    await _extend(hass)
+    assert _until(hass) == ADDED
+    await _set(hass, OCC, "off", latest_occupied_time=datetime.now(UTC).isoformat())
+    assert _now(hass) == (STATE_COUNTDOWN, ADDED + WARN)
 
 
 @both_light_types
 @pytest.mark.asyncio
-async def test_does_nothing_with_a_blank_timeout(hass: HomeAssistant) -> None:
-    """A light that stays on until it is turned off has no timer."""
-    await setup_entries(hass, make_light_entry(timeout=None, warn_duration=WARN))
+@pytest.mark.parametrize("hold", ["switch", "keep_on"])
+@pytest.mark.parametrize("occupied", [False, True])
+async def test_counts_from_the_call_while_auto_off_is_held(
+    hass: HomeAssistant, freezer, hold: str, occupied: bool
+) -> None:
+    """A held light has no timer: the one its release starts finishes no earlier."""
+    hass.states.async_set(OCC, "off")
+    hass.states.async_set(KEEP_ON, "off")
+    await setup_entries(
+        hass,
+        make_light_entry(occupancy=OCC, keep_on_entities=[KEEP_ON], warn_duration=WARN),
+    )
+
+    async def _hold(held: bool) -> None:
+        if hold == "keep_on":
+            await _set(hass, KEEP_ON, "on" if held else "off")
+            return
+        await hass.services.async_call(
+            "switch",
+            "turn_off" if held else "turn_on",
+            {"entity_id": SWITCH},
+            blocking=True,
+        )
+        await settle(hass)
+
     await _turn_on(hass)
+    if occupied:
+        await _set(hass, OCC, "on")
+    await _hold(True)
     await _extend(hass)
+    assert _now(hass) == (STATE_OCCUPIED if occupied else STATE_ACTIVE, None)
+    assert _until(hass) == ADDED
+
+    await _tick(hass, freezer, 100)
+    if occupied:
+        await _set(hass, OCC, "off", latest_occupied_time=datetime.now(UTC).isoformat())
+        assert _now(hass) == (STATE_COUNTDOWN, None)
+    await _hold(False)
+    assert _now(hass) == (STATE_ACTIVE, ADDED - 100 + WARN)
+
+    # Released after the end has passed, the light gets a normal timer.
+    await _hold(True)
+    await _tick(hass, freezer, ADDED)
+    await _hold(False)
+    assert _now(hass) == (STATE_ACTIVE, FRESH)
+    assert _until(hass) is None
+
+
+@both_light_types
+@pytest.mark.asyncio
+@pytest.mark.parametrize("occupied", [False, True])
+async def test_does_nothing_with_a_blank_timeout(
+    hass: HomeAssistant, occupied: bool
+) -> None:
+    """A light that stays on until it is turned off has no timer."""
+    hass.states.async_set(OCC, "off")
+    await setup_entries(
+        hass, make_light_entry(timeout=None, occupancy=OCC, warn_duration=WARN)
+    )
+    await _turn_on(hass)
+    if occupied:
+        await _set(hass, OCC, "on")
+    await _extend(hass)
+    assert _now(hass) == (STATE_OCCUPIED if occupied else STATE_ACTIVE, None)
+    assert _until(hass) is None
+    await _set(hass, OCC, "off")
     assert _now(hass) == (STATE_ACTIVE, None)
 
 
@@ -329,6 +444,7 @@ async def test_does_nothing_in_a_follow_window(hass: HomeAssistant) -> None:
     assert _now(hass) == (STATE_SCHEDULED, None)
     await _extend(hass)
     assert _now(hass) == (STATE_SCHEDULED, None)
+    assert _until(hass) is None
 
 
 @pytest.mark.asyncio
@@ -343,6 +459,7 @@ async def test_does_nothing_at_standby(hass: HomeAssistant) -> None:
     )
     await _extend(hass, SCHEDULED)
     assert _now(hass, SCHEDULED) == (STATE_STANDBY, None)
+    assert _until(hass, SCHEDULED) is None
     await _turn_on(hass, SCHEDULED)
     assert _now(hass, SCHEDULED) == (STATE_ACTIVE, TIMEOUT)
 
@@ -508,6 +625,23 @@ async def test_a_false_detection_does_not_cut_it_short(
 
 @both_light_types
 @pytest.mark.asyncio
+async def test_a_call_in_an_occupied_room_makes_the_visit_a_persons(
+    hass: HomeAssistant,
+) -> None:
+    """The visit that lit the light, judged false later, gets no short timer."""
+    hass.states.async_set(OCC, "off")
+    await setup_entries(
+        hass, make_light_entry(occupancy=OCC, false_off_delay=5, warn_duration=WARN)
+    )
+    await _set(hass, OCC, "on")
+    await _set(hass, REAL, "on", brightness=200)
+    await _extend(hass)
+    await _set(hass, OCC, "off", last_clear_false_detection=True)
+    assert _now(hass) == (STATE_COUNTDOWN, ADDED + WARN)
+
+
+@both_light_types
+@pytest.mark.asyncio
 async def test_the_off_after_a_false_detection_is_the_timers(
     hass: HomeAssistant, freezer
 ) -> None:
@@ -572,6 +706,22 @@ async def test_a_manual_off_forgets_it(hass: HomeAssistant, freezer, off: str) -
     else:
         await _set(hass, TRIGGER, "on")
     await _tick(hass, freezer, 20)
+    await _assert_next_on_period_is_normal(hass)
+
+
+@both_light_types
+@pytest.mark.asyncio
+async def test_a_manual_off_forgets_an_end_set_in_an_occupied_room(
+    hass: HomeAssistant,
+) -> None:
+    """Turned off and on again, the light has its normal timer."""
+    hass.states.async_set(OCC, "off")
+    await setup_entries(hass, make_light_entry(occupancy=OCC, warn_duration=WARN))
+    await _turn_on(hass)
+    await _set(hass, OCC, "on")
+    await _extend(hass)
+    await _turn_off(hass)
+    await _set(hass, OCC, "off")
     await _assert_next_on_period_is_normal(hass)
 
 
@@ -719,8 +869,9 @@ async def test_bright_turns_it_off_and_dark_resumes_the_rest(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("how", ["bright", "hold_released"])
 @pytest.mark.parametrize("late", [False, True])
+@pytest.mark.parametrize("extended", ["timer", "occupied"])
 async def test_bright_while_occupied_resumes_the_later_end(
-    hass: HomeAssistant, freezer, how: str, late: bool
+    hass: HomeAssistant, freezer, how: str, late: bool, extended: str
 ) -> None:
     """An occupied light lasts a timeout, or until the extended end if later."""
     for entity_id in (ILLUM, OCC, KEEP_ON):
@@ -734,12 +885,18 @@ async def test_bright_while_occupied_resumes_the_later_end(
             keep_on_entities=[KEEP_ON],
         ),
     )
-    await _lit_and_extended(hass)
-    extended_end = datetime.now(UTC) + timedelta(seconds=TIMEOUT + ADDED)
+    await _turn_on(hass)
+    left = ADDED
+    if extended == "timer":
+        await _extend(hass)
+        left += TIMEOUT
     await _set(hass, OCC, "on")
+    if extended == "occupied":
+        await _extend(hass)
+    extended_end = datetime.now(UTC) + timedelta(seconds=left)
     if how == "hold_released":
         await _set(hass, KEEP_ON, "on")
-    await _tick(hass, freezer, TIMEOUT + ADDED - 20 if late else 100)
+    await _tick(hass, freezer, left - 20 if late else 100)
     await _set(hass, ILLUM, "on")
     if how == "hold_released":
         assert _now(hass) == (STATE_OCCUPIED, None)
@@ -860,6 +1017,27 @@ async def test_survives_a_restart_while_occupied_or_held(
     assert _now(hass) == (STATE_COUNTDOWN, None)
     await _set(hass, KEEP_ON, "off")
     assert _now(hass) == (STATE_ACTIVE, FRESH + ADDED - 100)
+
+
+@both_light_types
+@pytest.mark.asyncio
+@both_restarts
+async def test_an_end_set_in_an_occupied_room_survives(
+    hass: HomeAssistant, freezer, again
+) -> None:
+    """The light shows it again, and the timer that starts later uses it."""
+    hass.states.async_set(OCC, "off")
+    entry = make_light_entry(occupancy=OCC, warn_duration=WARN)
+    await setup_entries(hass, entry)
+    await _turn_on(hass)
+    await _set(hass, OCC, "on")
+    await _extend(hass)
+    await _tick(hass, freezer, 100)
+    await again(hass, entry)
+    assert _now(hass) == (STATE_OCCUPIED, None)
+    assert _until(hass) == ADDED - 100
+    await _set(hass, OCC, "off", latest_occupied_time=datetime.now(UTC).isoformat())
+    assert _now(hass) == (STATE_COUNTDOWN, ADDED - 100 + WARN)
 
 
 @both_light_types

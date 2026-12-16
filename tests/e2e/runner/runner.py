@@ -2064,9 +2064,27 @@ def run_timeout_warning_scenario(
         duration=turn_off_timeout,
     )
 
+    extend = {"entity_id": VIRTUAL_TIMER_LIGHT, "duration": {"minutes": 30}}
+    client.call_service("molight", "extend_timer", extend)
+    occupied = client.wait_state(
+        VIRTUAL_TIMER_LIGHT,
+        lambda state: (
+            state["attributes"].get("extended_until") is not None
+            and state["attributes"].get("molight_state") == "occupied"
+            and state["attributes"].get("finishes_at") is None
+        ),
+        "occupied with an extended end and no timer",
+    )
+    extended_until = datetime.fromisoformat(occupied["attributes"]["extended_until"])
+    left = extended_until - datetime.now(UTC)
+    if not timedelta(minutes=29) < left <= timedelta(minutes=30):
+        raise AssertionError(f"Extended end is not 30 minutes away: {occupied}")
+
     set_timer_motion(client, False)
     counting = wait_machine_state(client, "countdown", VIRTUAL_TIMER_LIGHT)
     finishes_at = datetime.fromisoformat(counting["attributes"]["finishes_at"])
+    if finishes_at < extended_until:
+        raise AssertionError(f"The timer finishes before the extended end: {counting}")
     client.call_service(
         "molight",
         "extend_timer",

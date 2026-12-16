@@ -127,8 +127,9 @@ Requests that existing virtual entities answer:
 - An always-on night light that brightens on motion: a Virtual Scheduled Light on an all-day
   schedule with standby.
 - A TV or humidity hold: a Template or Threshold helper as a keep-on entity (EXAMPLES.md, example 14).
-- A timed hold, "keep the lights on for two hours": a Timer helper read through a Template helper as
-  a keep-on entity.
+- "Keep the lights on for two hours": the `molight.extend_timer` action. A hold for a set time, which
+  also stops going bright and schedule ends from turning the light off: a Timer helper read through
+  a Template helper as a keep-on entity.
 - Off at a fixed time, after two hours on, or when something else happens (a lock locking, everyone
   in bed): a turn-off trigger (EXAMPLES.md, example 15).
 - Weekdays only: a workday sensor and a combined All schedule, until item 3 lands.
