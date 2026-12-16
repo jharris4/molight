@@ -152,6 +152,14 @@ Bulk assignment currently applies only to regular Virtual Lights. Configure the 
 
 Follow-mode regular Virtual Lights are not offered for conversion because their schedule directly owns the lights rather than selecting which settings are active.
 
+### On a dashboard
+
+A virtual light works in any light card. [MoLight Cards](https://github.com/jharris4/lovelace-molight), a separate and optional download, adds a row for an entities card that also shows what the light is doing, with a live countdown, or why it last turned on or off:
+
+<img src="https://raw.githubusercontent.com/jharris4/lovelace-molight/main/images/entity-row.png" width="404" alt="An entities card with five lights. Kitchen: Off in 12 min, 80%. Reading Lamp: Occupied, 40%. String Lights: On until 11:30 PM, 100%. Hallway: Auto-on. Garden: On at 8:00 PM.">
+
+To build your own card instead, see the light's [attributes](https://github.com/jharris4/molight/blob/main/REFERENCE.md#attributes).
+
 ## Reference
 
 [REFERENCE.md](https://github.com/jharris4/molight/blob/main/REFERENCE.md) describes every field, attribute and edge case of each entity, and ends with the design notes. [CONTRIBUTING.md](https://github.com/jharris4/molight/blob/main/CONTRIBUTING.md) covers the dev container, the tests and the release process.
