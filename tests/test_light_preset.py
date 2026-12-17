@@ -90,6 +90,7 @@ from custom_components.molight.const import (
     SCHEDULE_MODE_FOLLOW,
     SCHEDULE_MODE_GATE_KEEP,
 )
+from custom_components.molight.helpers import entry_settings
 from tests.conftest import (
     molight_issues,
     record_service_calls,
@@ -1182,6 +1183,74 @@ async def test_a_light_reads_the_picker_of_a_light_that_is_reloading(
 
     assert hall_state is ConfigEntryState.SETUP_IN_PROGRESS
     assert selected == ("on", "Decorative", PICKER)
+
+
+def _source_entities(entry: MockConfigEntry) -> list[str | None]:
+    """Return the option source entity of each settings set of an entry."""
+    settings = entry_settings(entry)
+    sets = [settings[s] for s in _SETS if s in settings] or [settings]
+    return [s.get(CONF_TURN_ON_SELECTION_SOURCE_ENTITY) for s in sets]
+
+
+_SETS = (CONF_OUTSIDE_SCHEDULE_SETTINGS, CONF_INSIDE_SCHEDULE_SETTINGS)
+READERS = {
+    "light": lambda: _light(name="Yard", lights=["light.real_2"], **TIMER, **_reads()),
+    "scheduled light": lambda: _light(
+        kind=ENTITY_TYPE_SCHEDULED_LIGHT,
+        name="Yard",
+        lights=["light.real_2"],
+        **_by_schedule(outside={**TIMER, **_reads()}, inside={**TIMER, **_reads()}),
+    ),
+    "preset": lambda: _preset("Porch", **TIMER, **_reads()),
+}
+
+
+@pytest.mark.parametrize("picker_first", [False, True])
+@pytest.mark.parametrize("reader", list(READERS))
+async def test_a_deleted_lights_picker_is_no_longer_an_option_source(
+    hass: HomeAssistant, reader: str, picker_first: bool
+) -> None:
+    """The light or preset that read it goes on with its fixed/fallback option."""
+    await add_real(hass, _Strip(), RealLight("real_2"))
+    preset, read_by = _preset(), READERS[reader]()
+    hall = _light(preset)
+    entries = [preset, hall, read_by]
+    if reader == "preset":
+        entries.append(
+            _light(read_by, name="Yard", lights=["light.real_2"], chosen=read_by)
+        )
+    await _start(hass, *entries)
+    assert set(_source_entities(read_by)) == {PICKER}
+    if picker_first:
+        await _edit(hass, hall, **{CONF_SETTINGS_PRESETS: []})
+        assert hass.states.get(PICKER) is None
+
+    await hass.config_entries.async_remove(hall.entry_id)
+    await settle(hass)
+
+    assert set(_source_entities(read_by)) == {None}
+    await _turn(hass, "turn_on", YARD)
+    assert _selected(hass, YARD) == ("on", "RWG Chase", "fixed")
+
+
+async def test_a_picker_that_comes_back_is_an_option_source_again(
+    hass: HomeAssistant,
+) -> None:
+    """Replacing a light's only preset deletes its picker for a moment."""
+    await add_real(hass, _Strip(), RealLight("real_2"))
+    preset = _preset()
+    hall, yard = _light(preset), READERS["light"]()
+    await _start(hass, preset, hall, yard)
+
+    await _edit(hass, hall, **{CONF_SETTINGS_PRESETS: []})
+    await _turn(hass, "turn_on", YARD)
+    assert _selected(hass, YARD) == ("on", "RWG Chase", "fixed")
+    await _turn(hass, "turn_off", YARD)
+    await _edit(hass, hall, **{CONF_SETTINGS_PRESETS: [preset.entry_id]})
+    await _pick(hass, "Decorative")
+    await _turn(hass, "turn_on", YARD)
+
+    assert _selected(hass, YARD) == ("on", "Decorative", PICKER)
 
 
 # ----------------------------------------------------------------------

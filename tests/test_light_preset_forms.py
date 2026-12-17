@@ -1596,6 +1596,44 @@ async def test_the_turn_on_selection_entities_leave_out_the_pickers(
         assert stored[CONF_TURN_ON_SELECTION_SOURCE_ENTITY] == PICKER
 
 
+@both_kinds
+@pytest.mark.parametrize("preset", [False, True], ids=["light", "preset"])
+@pytest.mark.parametrize("gone", ["light", "picker"])
+async def test_a_form_opened_after_a_picker_was_deleted_can_be_saved(
+    hass: HomeAssistant, kind: str, preset: bool, gone: str
+) -> None:
+    """Its option source entity was the picker."""
+    hall = await _two_pickers(hass, kind)
+    selection = {
+        CONF_TURN_ON_SELECTION_ENTITIES: [WLED],
+        CONF_TURN_ON_SELECTION_OPTION: "Warm",
+        CONF_TURN_ON_SELECTION_SOURCE_ENTITY: PICKER,
+    }
+    settings = _settings(kind)
+    if kind == ENTITY_TYPE_LIGHT:
+        settings |= selection
+    else:
+        settings |= {s: {**settings[s], **selection} for s in SETS}
+    reader = (
+        _preset("Tree", kind, **settings)
+        if preset
+        else _light(kind=kind, name="Den", lights=["light.real_3"], **settings)
+    )
+    await _add(hass, reader)
+    if gone == "light":
+        await hass.config_entries.async_remove(hall.entry_id)
+    else:
+        hass.config_entries.async_update_entry(
+            hall, options={**hall.data, CONF_SETTINGS_PRESETS: []}
+        )
+    await settle(hass)
+    assert hass.states.get(PICKER) is None
+
+    form = await _save_light(await _configure(hass, reader))
+
+    assert form.saved, form.result
+
+
 async def test_discovered_lights_leave_out_the_pickers(hass: HomeAssistant) -> None:
     await _two_pickers(hass, ENTITY_TYPE_LIGHT)
     form = Form(hass, "config", await _reach_discovery_select(hass, "discover_light"))
