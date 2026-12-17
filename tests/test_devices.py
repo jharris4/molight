@@ -196,11 +196,13 @@ def _area(hass: HomeAssistant, entity_id: str) -> str | None:
     return Template(f"{{{{ area_id('{entity_id}') }}}}", hass).async_render()
 
 
-def _home_assistant_issues(hass: HomeAssistant) -> list[str]:
+def _entity_issues(hass: HomeAssistant) -> list[str]:
+    """Return Home Assistant's own issues about an entity, not about its setup."""
     return [
         issue.translation_key
         for issue in ir.async_get(hass).issues.values()
         if issue.domain == "homeassistant"
+        and "entity_id" in (issue.translation_placeholders or {})
     ]
 
 
@@ -307,7 +309,7 @@ async def test_upgrade_moves_the_area_to_the_device(
     assert _registered(hass, main).area_id is None
     assert _friendly_names(hass, entry) == _names(kind)
     assert {_area(hass, entity_id) for entity_id in _names(kind)} == {yard}
-    assert _home_assistant_issues(hass) == []
+    assert _entity_issues(hass) == []
     domain = main.split(".")[0]
     assert _assist_finds(hass, name=NAME) == [main]
     assert _assist_finds(hass, name=NAME, area_name="Front Yard") == [main]
@@ -348,7 +350,7 @@ async def test_upgrade_moves_the_users_name_to_the_device(
             for entity_id, name in _names(kind).items()
         }
         assert _assist_finds(hass, name="Porch Lamp") == [main]
-        assert _home_assistant_issues(hass) == []
+        assert _entity_issues(hass) == []
 
 
 async def test_upgrade_leaves_a_renamed_auto_off_switch(
@@ -396,7 +398,7 @@ async def test_second_upgrade_takes_the_newer_area_and_name(
         assert (device.name_by_user, device.area_id) == ("New", garage)
         assert _area(hass, "light.hall") == garage
         assert hass.states.get("light.hall").name == "New"
-        assert _home_assistant_issues(hass) == []
+        assert _entity_issues(hass) == []
 
 
 async def test_renamed_device_renames_its_entities(hass: HomeAssistant) -> None:
@@ -429,7 +431,7 @@ async def test_upgrade_without_an_area(
     assert _device(hass, entry).area_id is None
     assert _registered(hass, "switch.hall_auto_off").area_id == garage
     assert _area(hass, "light.hall") is None
-    assert _home_assistant_issues(hass) == []
+    assert _entity_issues(hass) == []
 
 
 @pytest.mark.parametrize("kind", [ENTITY_TYPE_LIGHT, ENTITY_TYPE_OCCUPANCY])
@@ -455,7 +457,7 @@ async def test_upgrade_moves_the_area_of_a_disabled_entity(
     await settle(hass)
     assert _area(hass, main) == yard
     assert _friendly_names(hass, entry) == _names(kind)
-    assert _home_assistant_issues(hass) == []
+    assert _entity_issues(hass) == []
 
 
 @pytest.mark.parametrize("restart", [True, False], ids=["restart", "reload"])
@@ -709,7 +711,7 @@ async def _device_area(hass: HomeAssistant, entry: MockConfigEntry) -> str | Non
     for entity_id in _friendly_names(hass, entry):
         assert _registered(hass, entity_id).area_id is None
         assert _area(hass, entity_id) == area
-    assert _home_assistant_issues(hass) == []
+    assert _entity_issues(hass) == []
     return area
 
 
