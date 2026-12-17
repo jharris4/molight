@@ -14,12 +14,12 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.event import ENTITY_ID_FORMAT, EventEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import (
     CONF_ENTITY_TYPE,
-    CONF_NAME,
     ENTITY_TYPE_COMBINED_OCCUPANCY,
     ENTITY_TYPE_LIGHT,
     ENTITY_TYPE_OCCUPANCY,
@@ -28,7 +28,11 @@ from .const import (
     OCCUPANCY_EVENT_TYPES,
     SIGNAL_EVENT,
 )
-from .helpers import EntityIdFollowingRestoreEntity, entry_settings, suggested_entity_id
+from .helpers import (
+    EntityIdFollowingRestoreEntity,
+    entry_device_info,
+    suggested_entity_id,
+)
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -67,15 +71,17 @@ async def async_setup_entry(
 class MoLightEvents(EventEntity, EntityIdFollowingRestoreEntity):
     """Records the last thing a virtual light or occupancy sensor did."""
 
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_has_entity_name = True
+    _attr_name = "Events"
     _attr_should_poll = False
     _attr_translation_key = "events"
 
     def __init__(self, entry: ConfigEntry, event_types: list[str]) -> None:
         """Initialize the Events entity."""
         self._entry_id = entry.entry_id
-        cfg = entry_settings(entry)
-        self._attr_name = f"{cfg[CONF_NAME]} Events"
         self._attr_unique_id = f"{entry.entry_id}_events"
+        self._attr_device_info = entry_device_info(entry)
         self._attr_event_types = list(event_types)
 
     async def async_added_to_hass(self) -> None:

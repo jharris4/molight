@@ -102,6 +102,7 @@ from .helpers import (
     GoneJudge,
     entity_gone,
     entity_id_changed_to,
+    entry_device_info,
     entry_settings,
     same_entity,
     send_event,
@@ -227,6 +228,8 @@ class VirtualOccupancySensor(BinarySensorEntity, EntityIdFollowingRestoreEntity)
     """
 
     _attr_device_class = "occupancy"
+    _attr_has_entity_name = True
+    _attr_name = None  # the device's name
     _attr_should_poll = False
     _unrecorded_attributes = frozenset({"source_entity"})
 
@@ -234,8 +237,8 @@ class VirtualOccupancySensor(BinarySensorEntity, EntityIdFollowingRestoreEntity)
         """Initialize the virtual occupancy sensor."""
         self.hass = hass
         cfg = entry_settings(entry)
-        self._attr_name = cfg[CONF_NAME]
         self._attr_unique_id = entry.entry_id
+        self._attr_device_info = entry_device_info(entry)
         self._entry_id = entry.entry_id
         self._source_sensor: str = cfg[CONF_OCCUPANCY_SOURCE]
         self._timeout: int = int(
@@ -605,6 +608,8 @@ class VirtualCombinedOccupancySensor(
     """
 
     _attr_device_class = "occupancy"
+    _attr_has_entity_name = True
+    _attr_name = None  # the device's name
     _attr_should_poll = False
     _unrecorded_attributes = frozenset({"trigger_sensors", "maintain_sensors"})
 
@@ -612,8 +617,8 @@ class VirtualCombinedOccupancySensor(
         """Initialize the combined occupancy sensor."""
         self.hass = hass
         cfg = entry_settings(entry)
-        self._attr_name = cfg[CONF_NAME]
         self._attr_unique_id = entry.entry_id
+        self._attr_device_info = entry_device_info(entry)
         self._entry_id = entry.entry_id
         self._trigger_sensors: list[str] = cfg.get(CONF_TRIGGER_SENSORS, [])
         self._maintain_sensors: list[str] = cfg.get(CONF_MAINTAIN_SENSORS, [])

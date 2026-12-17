@@ -47,6 +47,14 @@ PLATFORMS_BY_ENTITY_TYPE = {
     ENTITY_TYPE_REMOTE: ["sensor"],
 }
 
+# The entity types with more than one entity, which get a device, and its model.
+DEVICE_MODELS = {
+    ENTITY_TYPE_OCCUPANCY: "Virtual Occupancy Sensor",
+    ENTITY_TYPE_COMBINED_OCCUPANCY: "Virtual Combined Occupancy Sensor",
+    ENTITY_TYPE_LIGHT: "Virtual Light",
+    ENTITY_TYPE_SCHEDULED_LIGHT: "Virtual Scheduled Light",
+}
+
 # --- Shared entry settings keys ---
 CONF_ENTITY_TYPE = "entity_type"
 CONF_NAME = "name"

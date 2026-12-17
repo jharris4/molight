@@ -19,11 +19,16 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
 )
 from homeassistant.core import callback
-from homeassistant.helpers import entity_registry as er, restore_state
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    restore_state,
+)
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity import async_generate_entity_id
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.template.helpers import resolve_area_id
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -31,6 +36,7 @@ from .const import (
     CONF_ENTITY_TYPE,
     CONF_LIGHTS,
     CONF_MAINTAIN_SENSORS,
+    CONF_NAME,
     CONF_OCCUPANCY_SOURCE,
     CONF_SCHEDULE_DEFINITION,
     CONF_SCHEDULE_INPUTS,
@@ -39,8 +45,10 @@ from .const import (
     CONF_TURN_OFF_TIMEOUT,
     DATA_ENTITY_ID_CHANGED,
     DEFAULT_TURN_OFF_TIMEOUT,
+    DEVICE_MODELS,
     DOMAIN,
     ENTITY_TYPE_LIGHT,
+    ENTITY_TYPE_OCCUPANCY,
     ENTITY_TYPE_SCHEDULED_LIGHT,
     RELOAD_GRACE,
     SCHEDULE_DEFINITION_BINARY_SENSOR,
@@ -67,6 +75,59 @@ def entry_settings(entry: ConfigEntry) -> dict:
     cfg = dict(entry.options) if entry.options else dict(entry.data)
     cfg[CONF_ENTITY_TYPE] = entry.data[CONF_ENTITY_TYPE]
     return cfg
+
+
+def device_fields(entry: ConfigEntry) -> dict[str, Any] | None:
+    """Return what describes an entry's device, or None for an entry without one."""
+    cfg = entry_settings(entry)
+    model = DEVICE_MODELS.get(cfg[CONF_ENTITY_TYPE])
+    if model is None:
+        return None
+    return {
+        "identifiers": {(DOMAIN, entry.entry_id)},
+        "name": cfg[CONF_NAME],
+        "manufacturer": "MoLight",
+        "model": model,
+    }
+
+
+def entry_device_info(entry: ConfigEntry) -> dr.DeviceInfo | None:
+    """Return the device_info that all of an entry's entities share."""
+    fields = device_fields(entry)
+    return None if fields is None else dr.DeviceInfo(**fields)
+
+
+def real_entity_ids(entry: ConfigEntry) -> list[str]:
+    """Return the real lights of a virtual light, or an occupancy sensor's sources."""
+    cfg = entry_settings(entry)
+    if cfg[CONF_ENTITY_TYPE] in VIRTUAL_LIGHT_TYPES:
+        return cfg.get(CONF_LIGHTS, [])
+    if cfg[CONF_ENTITY_TYPE] == ENTITY_TYPE_OCCUPANCY:
+        return [cfg[CONF_OCCUPANCY_SOURCE]]
+    return cfg.get(CONF_TRIGGER_SENSORS, []) + cfg.get(CONF_MAINTAIN_SENSORS, [])
+
+
+def shared_area(hass: HomeAssistant, entity_ids: Iterable[str]) -> str | None:
+    """Return the area that all of these entities are in, or None.
+
+    An entity's own area wins over its device's. A group without either is in
+    the area that its members share.
+    """
+    areas: set[str | None] = set()
+    seen: set[str] = set()
+    pending = list(entity_ids)
+    while pending:
+        entity_id = pending.pop()
+        entity_id = entity_id_changed_to(hass, entity_id) or entity_id
+        if entity_id in seen:
+            continue
+        seen.add(entity_id)
+        area = resolve_area_id(hass, entity_id)
+        if area is None and (members := group_member_ids(hass, entity_id)):
+            pending.extend(members)
+        else:
+            areas.add(area)
+    return areas.pop() if len(areas) == 1 else None
 
 
 def turn_off_timeout(settings: dict[str, Any]) -> int | None:

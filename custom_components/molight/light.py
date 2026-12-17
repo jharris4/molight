@@ -455,6 +455,7 @@ from .helpers import (
     EntityIdFollowingRestoreEntity,
     GoneJudge,
     entity_gone,
+    entry_device_info,
     entry_settings,
     group_leaves,
     light_descendants,
@@ -1067,6 +1068,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
     # restored color_temp light reports before its first derivation.
     _attr_min_color_temp_kelvin = DEFAULT_MIN_KELVIN
     _attr_max_color_temp_kelvin = DEFAULT_MAX_KELVIN
+    _attr_has_entity_name = True
+    _attr_name = None  # the device's name
     _attr_should_poll = False
     _unrecorded_attributes = frozenset(
         {
@@ -1090,8 +1093,9 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         """Initialize the virtual light from its config entry."""
         self.hass = hass
         cfg = entry_settings(entry)
-        self._attr_name = cfg[CONF_NAME]
+        self._entry_name: str = cfg[CONF_NAME]
         self._attr_unique_id = entry.entry_id
+        self._attr_device_info = entry_device_info(entry)
         self._entry_id = entry.entry_id
 
         self._lights: list[str] = cfg.get(CONF_LIGHTS, [])
@@ -1993,7 +1997,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             _LOGGER.warning(
                 "Virtual Scheduled Light %s has no schedule; "
                 "using outside-schedule settings",
-                self._attr_name,
+                self._entry_name,
             )
             async_raise_issue(
                 self.hass,

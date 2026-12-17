@@ -16,19 +16,22 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.switch import ENTITY_ID_FORMAT, SwitchEntity
-from homeassistant.const import STATE_OFF
+from homeassistant.const import STATE_OFF, EntityCategory
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .const import (
     CONF_ENTITY_TYPE,
-    CONF_NAME,
     DATA_AUTO_OFF_ENABLED,
     DOMAIN,
     ENTITY_TYPE_LIGHT,
     ENTITY_TYPE_SCHEDULED_LIGHT,
     SIGNAL_AUTO_OFF_TOGGLED,
 )
-from .helpers import EntityIdFollowingRestoreEntity, entry_settings, suggested_entity_id
+from .helpers import (
+    EntityIdFollowingRestoreEntity,
+    entry_device_info,
+    suggested_entity_id,
+)
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -59,15 +62,18 @@ async def async_setup_entry(
 class AutoOffSwitch(SwitchEntity, EntityIdFollowingRestoreEntity):
     """Enables/disables a virtual light's automatic turn-offs."""
 
+    # Keeps an action aimed at the light's area or device from switching this.
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_has_entity_name = True
+    _attr_name = "Auto-off"
     _attr_should_poll = False
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Initialize the auto-off switch."""
         self.hass = hass
         self._entry_id = entry.entry_id
-        cfg = entry_settings(entry)
-        self._attr_name = f"{cfg[CONF_NAME]} Auto-off"
         self._attr_unique_id = f"{entry.entry_id}_auto_off"
+        self._attr_device_info = entry_device_info(entry)
         self._attr_is_on = True
 
     async def async_added_to_hass(self) -> None:

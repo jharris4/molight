@@ -134,8 +134,7 @@ async function createScheduledLight(page) {
   await fillTimeout(page, 62);
   await submit(page);
 
-  await expect(page.getByText(/created configuration for Browser Scheduled/i)).toBeVisible();
-  await finishDialog(page);
+  await finishCreatedDevice(page, LIGHT_NAME);
 }
 
 async function entryCard(page, name) {
@@ -291,6 +290,12 @@ async function finishCreated(page, name) {
   await finishDialog(page);
 }
 
+// A light or occupancy sensor has a device, whose name and area the last page offers.
+async function finishCreatedDevice(page, name) {
+  await expect(page.getByRole("textbox", { name: "Device name" })).toHaveAttribute("placeholder", name);
+  await finishDialog(page);
+}
+
 async function closeAbort(page, pattern) {
   await expect(page.getByText(pattern)).toBeVisible();
   await closeDialog(page);
@@ -310,7 +315,7 @@ test("create an occupancy sensor, then hit the Entity ID already exists step", a
   await page.getByRole("textbox", { name: /^Name/ }).fill("Browser Occupancy");
   await pickEntity(page, page, "Source sensor", "E2E Motion");
   await submit(page);
-  await finishCreated(page, "Browser Occupancy");
+  await finishCreatedDevice(page, "Browser Occupancy");
   const state = await entityState(page, "binary_sensor.browser_occupancy");
   expect(state.attributes.friendly_name).toBe("Browser Occupancy");
 
@@ -321,7 +326,7 @@ test("create an occupancy sensor, then hit the Entity ID already exists step", a
   await submit(page);
   await expectFlowTitle(page, "Entity ID already exists");
   await clickFlowChoice(page, "Create it anyway");
-  await finishCreated(page, "Browser Occupancy");
+  await finishCreatedDevice(page, "Browser Occupancy");
   const second = await entityState(page, "binary_sensor.browser_occupancy_2");
   expect(second.attributes.friendly_name).toBe("Browser Occupancy");
 });
@@ -403,7 +408,7 @@ test("a light with a turn-on selection gets the selection step", async ({ page }
   await expectFlowTitle(page, "Wrapped virtual lights");
   await expect(page.getByText(/are virtual lights: E2E Color Temperature Light\./)).toBeVisible();
   await submit(page);
-  await finishCreated(page, "Browser Selected");
+  await finishCreatedDevice(page, "Browser Selected");
   const state = await entityState(page, "light.browser_selected");
   expect(state.attributes.friendly_name).toBe("Browser Selected");
 });
@@ -533,7 +538,7 @@ test("add a turn-off trigger by hand, and it fires", async ({ page }) => {
   // Discovery above wrapped E2E Timer Target, so the pick is that virtual light.
   await expectFlowTitle(page, "Wrapped virtual lights");
   await submit(page);
-  await finishCreated(page, "Browser Triggers");
+  await finishCreatedDevice(page, "Browser Triggers");
   await expectTurnedOffByDoor(page, "light.browser_triggers", "on");
 
   // The options form shows the stored trigger, and saving it keeps it.

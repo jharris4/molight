@@ -59,19 +59,15 @@ Ships alone.
 - **Cost.** It is an input to precedence rule 5, so matrix tests, an e2e run and a REFERENCE.md
   section.
 
-### 3. Two small additions
+### 3. Home Assistant's Schedule helper as a schedule source
 
-One release, none touching the precedence rules.
+Can share a release: it does not touch the precedence rules.
 
-- **Home Assistant's Schedule helper as a schedule source.** "Weekday mornings only", or three schedule
-  windows a day, takes a workday sensor plus a combined All schedule, or several schedule entries,
-  while the Schedule helper edits all of that on the Helpers page. The source picker of the Virtual
-  Schedule Sensor takes `binary_sensor` only. Offer the `schedule` domain too: its state is on/off
-  like a binary sensor, and its `next_event` gives `next_change`. The window logic is untouched.
-- **A device per entry.** A light's companions ("Hallway Auto-off", "Hallway Events", a remote's
-  "Last Action") are tied to it by name alone, and the Events entity carries no attribute naming its
-  light. One device per entry groups them as Home Assistant groups a bulb's own entities. Entity IDs
-  and names stay as they are; the price is a device page per entry.
+- **Problem.** "Weekday mornings only", or three schedule windows a day, takes a workday sensor plus a
+  combined All schedule, or several schedule entries, while the Schedule helper edits all of that on
+  the Helpers page. The source picker of the Virtual Schedule Sensor takes `binary_sensor` only.
+- **Design.** Offer the `schedule` domain too: its state is on/off like a binary sensor, and its
+  `next_event` gives `next_change`. The window logic is untouched.
 
 ### 4. Coexist with Adaptive Lighting
 

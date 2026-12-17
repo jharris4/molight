@@ -14,6 +14,7 @@ from homeassistant.const import ATTR_RESTORED
 from homeassistant.core import CoreState, callback
 from homeassistant.helpers import (
     config_validation as cv,
+    device_registry as dr,
     entity_registry as er,
     service,
 )
@@ -68,7 +69,13 @@ from .const import (
     SCHEDULE_MODE_GATE_TURN_OFF,
     SERVICE_EXTEND_TIMER,
 )
-from .helpers import VIRTUAL_LIGHT_TYPES, entry_settings
+from .helpers import (
+    VIRTUAL_LIGHT_TYPES,
+    device_fields,
+    entry_settings,
+    real_entity_ids,
+    shared_area,
+)
 from .issues import (
     async_check_shared_members,
     async_clear_entry_issues,
@@ -439,6 +446,7 @@ def _list_turn_on_selection_entities(cfg: Mapping[str, Any]) -> dict[str, Any]:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up a MoLight virtual entity from a config entry."""
     platforms = PLATFORMS_BY_ENTITY_TYPE.get(entry.data[CONF_ENTITY_TYPE], PLATFORMS)
+    new_device = _prepare_device(hass, entry)
     # Seeded before the platforms load so the light can always read the
     # auto-off flag; the Auto-off switch overwrites it when it restores. A
     # switch disabled in the registry is not added and could never release
@@ -463,10 +471,52 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hass.config_entries.async_forward_entry_setups(entry, first)
         rest = [platform for platform in platforms if platform not in first]
     await hass.config_entries.async_forward_entry_setups(entry, rest)
+    if new_device is not None:
+        # Not before: Home Assistant 2026.12 puts the area in new entity IDs.
+        dr.async_get(hass).async_update_device(
+            new_device, area_id=shared_area(hass, real_entity_ids(entry))
+        )
 
     # Reload the entry on an options edit so entities read the new entry settings.
     entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
     return True
+
+
+@callback
+def _prepare_device(hass: HomeAssistant, entry: ConfigEntry) -> str | None:
+    """Create the entry's device; a joining light or sensor hands it its area and name.
+
+    Returns the ID of the device of a new entry, and None for any other.
+
+    Home Assistant 2026.12 does not allow an entity named like its device to
+    have an area of its own, and puts the device's name in front of a name that
+    the user gave the entity.
+    """
+    fields = device_fields(entry)
+    if fields is None:
+        return None
+    devices = dr.async_get(hass)
+    registry = er.async_get(hass)
+    reg_entries = er.async_entries_for_config_entry(registry, entry.entry_id)
+    # A device whose entities were all deleted is not new either.
+    new = not reg_entries and not dr.async_entries_for_config_entry(
+        devices, entry.entry_id
+    )
+    device = devices.async_get_or_create(config_entry_id=entry.entry_id, **fields)
+    for reg_entry in reg_entries:
+        if (
+            reg_entry.unique_id != entry.entry_id  # the Auto-off switch or Events
+            or reg_entry.device_id == device.id
+        ):
+            continue
+        # A device that MoLight 2.2.0 left behind may have older ones.
+        devices.async_update_device(
+            device.id,
+            area_id=reg_entry.area_id or device.area_id,
+            name_by_user=reg_entry.name or device.name_by_user,
+        )
+        registry.async_update_entity(reg_entry.entity_id, area_id=None, name=None)
+    return device.id if new else None
 
 
 def _auto_off_switch_disabled(hass: HomeAssistant, entry: ConfigEntry) -> bool:

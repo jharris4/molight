@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`molight.extend_timer`**, an action that adds time to a light's running turn-off
   timer, or keeps the light in an occupied room on at least that long. The new
   `extended_until` attribute shows that end.
+- **A device for each light and occupancy sensor**, which groups its entities and has
+  their area. A new device starts in its real entity's area. The Auto-off switch and
+  Events entity are left out of Home Assistant's generated dashboards and of actions
+  aimed at an area. If you renamed one of those two, a newer Home Assistant now shows
+  the device's name in front.
 
 ## [2.2.0] - 2026-12-14
 

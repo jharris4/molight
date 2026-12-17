@@ -779,6 +779,15 @@ Two things worth knowing:
 
 Deleting a virtual light removes it from every remote's target lights, like any other reference. For worked examples (a 5-button Pico and a 2-button Bilresa), see [EXAMPLES.md](EXAMPLES.md).
 
+## Devices
+
+Each virtual light and each occupancy sensor (plain or combined) has a Home Assistant device, which puts its entities on one page: a light with its Auto-off switch and Events entity, or a sensor with its Events entity. Illuminance sensors, schedule sensors and remotes have one entity each, and no device.
+
+- **Area:** a new device starts in the area of its real light or source sensor. With several of them, it gets an area only when all are in the same one. A group without an area counts as the lights or sensors in it. To change the area later, set it on the device, not on the light or sensor. All of the device's entities are in that area, except one with an area of its own.
+- **Actions and dashboards:** Home Assistant treats the Auto-off switch as a configuration entity and the Events entity as a diagnostic one. An action or trigger aimed at an area or a device leaves them out, so turning a whole room off leaves its Auto-off switches on. The dashboards that Home Assistant generates leave them out too, and a new Auto-off switch is not exposed to Assist by default. To use one of the two in an action, a trigger or a dashboard, pick the entity itself.
+- **Name:** the device has the name from the entry's form, and the light or sensor shows that name. To rename the light or sensor in Home Assistant, rename its device: the names of its other entities follow. A device that you renamed there keeps that name when the **Name** field changes.
+- **Updating from 2.2.0 or earlier:** the area of each light and occupancy sensor moves to its device once, at the first start, and so does a name that you gave it in Home Assistant. A light or sensor without an area stays without one.
+
 ## Design notes
 
 - MoLight tells its own commands' echoes from physical changes by comparing each real light's report with what it asked for, not by Home Assistant's context alone. Home Assistant reuses a MoLight command's context on the virtual light's member light for five seconds, so a wall switch or dimmer used in that window would otherwise look like MoLight's own echo. A report that contradicts the command is treated as human activity, while power-first replies (on or off first, then brightness or color), stepwise, quantized, or color-converted replies are still recognized as echoes while the command settles.

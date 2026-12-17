@@ -136,6 +136,7 @@ VIRTUAL_MULTI_LIGHT = "light.e2e_multi"
 PHYSICAL_LIGHT = "light.e2e_physical"
 VIRTUAL_AUTO_OFF_LIGHT = "light.e2e_auto_off"
 AUTO_OFF_SWITCH = "switch.e2e_auto_off_auto_off"
+AUTO_OFF_EVENTS = "event.e2e_auto_off_events"
 VIRTUAL_RESTART_WARNING_LIGHT = "light.e2e_restart_warning"
 RESTART_WARNING_SWITCH = "switch.e2e_restart_warning_auto_off"
 ENTITY_ID_CHANGE_OCCUPANCY = "binary_sensor.e2e_rn_occupancy"
@@ -412,6 +413,12 @@ class HomeAssistantClient:
     def state(self, entity_id: str) -> dict[str, Any]:
         """Return one entity's current state object."""
         return self.request("GET", f"/api/states/{entity_id}")
+
+    def device_ids(self, *entity_ids: str) -> list[str | None]:
+        """Return the ID of each entity's device, or None for one without a device."""
+        ids = ", ".join(f"device_id('{entity_id}')" for entity_id in entity_ids)
+        template = f"{{{{ [{ids}] | to_json }}}}"
+        return self.request("POST", "/api/template", {"template": template})
 
     def wait_state(
         self,
@@ -4265,7 +4272,10 @@ def run_auto_off_prepare() -> None:
 
 
 def run_auto_off_restart() -> None:
-    """Verify disabled state restoration, then re-enable and observe turn-off."""
+    """Verify disabled state restoration, then re-enable and observe turn-off.
+
+    The light's entities are also still on one device.
+    """
     client = HomeAssistantClient()
     client.wait_ready()
     client.authenticate()
@@ -4281,6 +4291,11 @@ def run_auto_off_restart() -> None:
         "on with automatic turn-off still held after restart",
         timeout=WAIT_TIMEOUT,
     )
+    devices = client.device_ids(
+        VIRTUAL_AUTO_OFF_LIGHT, AUTO_OFF_SWITCH, AUTO_OFF_EVENTS
+    )
+    if None in devices or len(set(devices)) != 1:
+        raise AssertionError(f"The light's entities are not on one device: {devices}")
     assert_state_stays(
         client,
         RAW_TIMER_LIGHT,
