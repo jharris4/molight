@@ -75,7 +75,11 @@ async function selectHaOption(page, label, option) {
   await field.click();
   // Older frontends expose the menu entries as nameless options whose text
   // also appears in the closed select, so prefer the option role when present.
-  const entries = page.getByRole("option").filter({ hasText: option }).filter({ visible: true });
+  // The whole text, since "Virtual Light" also starts "Virtual Light Preset".
+  const entries = page
+    .getByRole("option")
+    .filter({ hasText: new RegExp(`^\\s*${option}\\s*$`) })
+    .filter({ visible: true });
   await expect(entries.or(visibleText(page, option)).first()).toBeVisible();
   if ((await entries.count()) > 0) {
     await entries.last().click();
@@ -549,4 +553,64 @@ test("add a turn-off trigger by hand, and it fires", async ({ page }) => {
   await expect(triggerEditor(page, 0)).not.toContainText("E2E Door");
   await saveOptions(page);
   await expectTurnedOffByDoor(page, "light.browser_triggers", "off");
+});
+
+async function openConfigure(page, name, title) {
+  const card = await entryCard(page, name);
+  await card.getByRole("button", { name: /configure/i }).click();
+  await expectFlowTitle(page, title);
+}
+
+test("make a settings preset from a light, offer it on the light and pick it", async ({ page }) => {
+  await login(page);
+  await startCreate(page, "Virtual Light Preset");
+  await expect(page.getByText(/choose the kind of light/i)).toBeVisible();
+  await submit(page);
+  await expectFlowTitle(page, "Start from a light");
+  // The page focuses its only field as it opens, which can undo a pick made that fast.
+  await expect(async () => {
+    await pickEntity(page, page, "Start from the settings of", "Browser Triggers");
+    await expect(page.locator("ha-selector-entity")).toContainText("Browser Triggers", { timeout: 2_000 });
+  }).toPass({ timeout: 60_000 });
+  await submit(page);
+  await expectFlowTitle(page, "Virtual Light Preset");
+  // The light's settings are filled in, its name is not.
+  await expectTimeout(page, 300);
+  await expect(triggerEditor(page, 1)).toContainText("E2E Door");
+  const name = page.getByRole("textbox", { name: /^Name/ });
+  await expect(name).toHaveValue("");
+  await name.fill("Browser Decorative");
+  await fillTimeout(page, 77);
+  await submit(page);
+  await finishCreated(page, "Browser Decorative");
+
+  await openConfigure(page, "Browser Triggers", "Virtual Light");
+  await expect(page.getByText(/uses the settings preset/i)).toHaveCount(0);
+  const offered = page.getByRole("checkbox", { name: "Browser Decorative" });
+  await offered.scrollIntoViewIfNeeded();
+  // Newer frontends draw the box over the input, which a click has to get past.
+  await offered.click({ force: true });
+  await expect(offered).toBeChecked();
+  await saveOptions(page);
+
+  const picker = "select.browser_triggers_settings_preset";
+  await expect
+    .poll(async () => (await entityState(page, picker)).attributes.options)
+    .toEqual(["own_settings", "Browser Decorative"]);
+  await callService(page, "select", "select_option", { entity_id: picker, option: "Browser Decorative" });
+  expect((await entityState(page, picker)).state).toBe("Browser Decorative");
+  const light = "light.browser_triggers";
+  await callService(page, "light", "turn_on", { entity_id: light });
+  const { finishes_at } = (await entityState(page, light)).attributes;
+  // The light's own 300 s would leave far more.
+  expect(new Date(finishes_at) - new Date()).toBeLessThan(90_000);
+
+  // The light's form names the preset, and still shows the light's own timeout.
+  await openConfigure(page, "Browser Triggers", "Virtual Light");
+  await expect(visibleText(page, "Uses the settings preset Browser Decorative")).toBeVisible();
+  await expect(page.getByText(/this form edits the light's own settings/i)).toBeVisible();
+  await expectTimeout(page, 300);
+  await expect(page.getByRole("checkbox", { name: "Browser Decorative" })).toBeChecked();
+  await saveOptions(page);
+  await expect.poll(async () => (await entityState(page, picker)).state).toBe("Browser Decorative");
 });

@@ -80,6 +80,7 @@ from .const import (
     CONF_OCCUPANCY_TURN_ON,
     CONF_OUTSIDE_SCHEDULE_SETTINGS,
     CONF_PRESELECT_ALL,
+    CONF_PRESET_TYPE,
     CONF_SCHEDULE_DEFINITION,
     CONF_SCHEDULE_END_ACTION,
     CONF_SCHEDULE_INPUTS,
@@ -89,9 +90,12 @@ from .const import (
     CONF_SCHEDULE_SENSOR,
     CONF_SCHEDULE_SOURCE,
     CONF_SELECTED_ENTITIES,
+    CONF_SETTINGS_PRESET,
+    CONF_SETTINGS_PRESETS,
     CONF_STANDBY_BRIGHTNESS,
     CONF_STANDBY_COLOR_TEMP,
     CONF_STANDBY_RGB_COLOR,
+    CONF_START_FROM_LIGHT,
     CONF_TARGET_LIGHTS,
     CONF_TIME_WINDOWS,
     CONF_TRIGGER_SENSORS,
@@ -137,6 +141,7 @@ from .const import (
     ENTITY_TYPE_COMBINED_SCHEDULE,
     ENTITY_TYPE_ILLUMINANCE,
     ENTITY_TYPE_LIGHT,
+    ENTITY_TYPE_LIGHT_PRESET,
     ENTITY_TYPE_OCCUPANCY,
     ENTITY_TYPE_REMOTE,
     ENTITY_TYPE_SCHEDULE,
@@ -145,12 +150,14 @@ from .const import (
     MATCH_SCHEDULE_AFTER_RESTART_AS_FOUND,
     MATCH_SCHEDULE_AFTER_RESTART_CHOICES,
     OCCUPANCY_TURN_ON_CHOICES,
+    PRESET_TYPES,
     REMOTE_ACTION_FIELDS,
     REMOTE_ACTION_OFF,
     REMOTE_ACTION_ON,
     REMOTE_ACTION_PRESET_1,
     REMOTE_ACTION_PRESET_2,
     REMOTE_ACTION_VALUE_KEYS,
+    RESERVED_PRESET_NAMES,
     SCHEDULE_DEFINITION_BINARY_SENSOR,
     SCHEDULE_DEFINITION_TIME,
     SCHEDULE_DEFINITIONS,
@@ -170,14 +177,18 @@ from .const import (
 )
 from .helpers import (
     KEEP_ON_ENTITY_DOMAINS as _KEEP_ON_ENTITY_DOMAINS,
+    LOOK_KEYS,
     VIRTUAL_LIGHT_TYPES as _VIRTUAL_LIGHT_TYPES,
+    chosen_preset,
     entity_id_changed_to,
     entry_settings as _entry_settings,
+    existing_presets,
     light_descendants as _light_descendants,
     light_member_ids as _light_member_ids,
     light_owners as _light_owners,
     lights_controlled as _lights_controlled,
     lights_lit_with as _lights_lit_with,
+    lights_offering,
     lights_support_brightness,
     lights_support_color,
     lights_support_color_temp,
@@ -317,6 +328,9 @@ SECTION_STANDBY = "standby"
 SECTION_SENSORS = "sensors"
 SECTION_ADVANCED = "advanced"
 SECTION_ON_VALUES = "turn_on_values"
+# No fields: its text says which settings preset a light uses, and nothing else on
+# the light's form can show a text only sometimes.
+SECTION_PRESET_IN_USE = "preset_in_use"
 
 # Which settings live in which section of the virtual-light form.
 _LIGHT_SECTIONS: dict[str, tuple[str, ...]] = {
@@ -369,6 +383,7 @@ _LIGHT_SECTIONS: dict[str, tuple[str, ...]] = {
         CONF_TURN_OFF_TRIGGERS,
     ),
     SECTION_ADVANCED: (CONF_ENTITY_ID,),
+    SECTION_PRESET_IN_USE: (),
 }
 
 _OCCUPANCY_SECTIONS: dict[str, tuple[str, ...]] = {
@@ -731,6 +746,15 @@ def _molight_schedule_sensor_ids(hass: HomeAssistant) -> list[str]:
     )
 
 
+def _settings_preset_picker_ids(hass: HomeAssistant) -> list[str]:
+    """Entity IDs of the Settings Preset pickers, MoLight's only select entities."""
+    return sorted(
+        entity.entity_id
+        for entity in er.async_get(hass).entities.values()
+        if entity.domain == "select" and entity.platform == DOMAIN
+    )
+
+
 def _virtual_entity_type(hass: HomeAssistant, entity_id: str | None) -> str | None:
     """Return the virtual entity type backing an entity, if any."""
     if not entity_id:
@@ -932,10 +956,10 @@ def _combined_cycle_candidates(
 def _min_referencing_turn_off_timeout(
     hass: HomeAssistant, occupancy_entry_id: str
 ) -> int | None:
-    """Smallest turn-off timeout among virtual lights referencing an occupancy entry.
+    """Smallest turn-off timeout among the settings that reference an occupancy entry.
 
-    Such a light references the entry's entity directly, or a combined
-    sensor that includes it.
+    Those of a virtual light or a preset, offered or not, which reference the
+    entry's entity directly, or a combined sensor that includes it.
     """
     registry = er.async_get(hass)
     sensor_ids = {
@@ -969,10 +993,13 @@ def _min_referencing_turn_off_timeout(
     timeouts = []
     for entry in hass.config_entries.async_entries(DOMAIN):
         cfg = _entry_settings(entry)
+        light_type = cfg.get(CONF_ENTITY_TYPE)
+        if light_type == ENTITY_TYPE_LIGHT_PRESET:
+            light_type = entry.data[CONF_PRESET_TYPE]
         settings_sets = []
-        if cfg.get(CONF_ENTITY_TYPE) == ENTITY_TYPE_LIGHT:
+        if light_type == ENTITY_TYPE_LIGHT:
             settings_sets.append(cfg)
-        elif cfg.get(CONF_ENTITY_TYPE) == ENTITY_TYPE_SCHEDULED_LIGHT:
+        elif light_type == ENTITY_TYPE_SCHEDULED_LIGHT:
             settings_sets.extend(
                 (
                     cfg.get(CONF_OUTSIDE_SCHEDULE_SETTINGS, {}),
@@ -1033,15 +1060,16 @@ def _validate_match_schedule_after_restart(
 def _stale_light_settings(
     hass: HomeAssistant,
     data: dict[str, Any],
+    placeholders: dict[str, str],
     own_entities: Sequence[str] = (),
     members: Sequence[str] | None = None,
 ) -> tuple[str | None, dict[str, str]]:
     """Re-check a light's entry settings (timeouts, keep-on entities) as things are now.
 
-    An occupancy timeout can be raised, or a keep-on group edited, while a later
-    step of the light's form is open, since the unsaved light does not reference
-    it yet. Returns the failing settings set (None for a regular
-    Virtual Light) and the errors.
+    An occupancy timeout can be raised, or a keep-on group or a preset edited,
+    while a later step of the light's form is open, since the unsaved light does
+    not reference it yet. Returns the failing settings set (None for the light's
+    first form) and the errors, whose names go into placeholders.
     """
     if members is None:
         members = data.get(CONF_LIGHTS, [])
@@ -1056,10 +1084,13 @@ def _stale_light_settings(
         for settings_set in _SCHEDULED_LIGHT_SETTINGS_SETS:
             if errors := _errors(data.get(settings_set) or {}):
                 return settings_set, errors
+    elif entity_type != ENTITY_TYPE_LIGHT:
         return None, {}
-    if entity_type == ENTITY_TYPE_LIGHT:
-        return None, _errors(data)
-    return None, {}
+    elif errors := _errors(data):
+        return None, errors
+    return None, _validate_offered_presets(
+        hass, data, own_entities, members, placeholders
+    )
 
 
 def _validate_turn_on_selection(
@@ -1155,6 +1186,34 @@ def _validate_name(data: dict[str, Any]) -> dict[str, str]:
     """Strip the Name in place, rejecting one that is blank."""
     data[CONF_NAME] = str(data.get(CONF_NAME) or "").strip()
     return {} if data[CONF_NAME] else {CONF_NAME: "name_required"}
+
+
+def _validate_preset_name(
+    hass: HomeAssistant,
+    data: dict[str, Any],
+    own_entry: config_entries.ConfigEntry | None,
+) -> dict[str, str]:
+    """Strip a preset's Name in place, and check that every picker can tell it apart."""
+    if errors := _validate_name(data):
+        return errors
+    name = data[CONF_NAME].casefold()
+    if name in RESERVED_PRESET_NAMES:
+        return {CONF_NAME: "preset_name_reserved"}
+    if any(
+        _entry_settings(entry)[CONF_NAME].casefold() == name
+        for entry in _preset_entries(hass)
+        if entry is not own_entry
+    ):
+        return {CONF_NAME: "preset_name_taken"}
+    return {}
+
+
+def _preset_entries(hass: HomeAssistant) -> list[config_entries.ConfigEntry]:
+    return [
+        entry
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if entry.data[CONF_ENTITY_TYPE] == ENTITY_TYPE_LIGHT_PRESET
+    ]
 
 
 def _validate_combined_occupancy_roles(user_input: dict[str, Any]) -> dict[str, str]:
@@ -1382,12 +1441,17 @@ def _validate_color_support(
 
 
 def _validate_light_settings(
-    hass: HomeAssistant, settings: dict[str, Any], lights: Sequence[str]
+    hass: HomeAssistant, settings: dict[str, Any], lights: Sequence[str] | None
 ) -> dict[str, str]:
-    """Validate one flat Virtual Light settings mapping."""
+    """Validate one flat Virtual Light settings mapping.
+
+    A preset has no lights (None), so what they support is not an error there.
+    """
     errors = _validate_turn_off_timeout(hass, settings)
     errors.update(_validate_stage_transitions(settings))
     errors.update(_validate_colors(settings))
+    if lights is None:
+        return errors
     errors.update(_validate_transition_support(hass, settings, lights))
     errors.update(_validate_color_support(hass, settings, lights))
     errors.update(_validate_brightness_support(hass, settings, lights))
@@ -1528,6 +1592,7 @@ def _light_setting_fields(
     hass: HomeAssistant,
     *,
     with_entity_id: bool = False,
+    with_presets: bool = False,
     with_schedule: bool = True,
     with_standby: bool = False,
     legacy_schedule: str | None = None,
@@ -1647,7 +1712,12 @@ def _light_setting_fields(
                     vol.Optional(
                         CONF_TURN_ON_SELECTION_ENTITIES
                     ): selector.EntitySelector(
-                        selector.EntitySelectorConfig(domain="select", multiple=True)
+                        selector.EntitySelectorConfig(
+                            domain="select",
+                            # Picking a preset during the turn-on reloads the light.
+                            exclude_entities=_settings_preset_picker_ids(hass),
+                            multiple=True,
+                        )
                     ),
                     vol.Optional(CONF_AUTO_ON_TRANSITION): _TRANSITION_SELECTOR,
                     vol.Optional(CONF_AUTO_OFF_TRANSITION): _TRANSITION_SELECTOR,
@@ -1693,9 +1763,55 @@ def _light_setting_fields(
             ),
             {"collapsed": True},
         )
+    if with_presets:
+        fields.update(_settings_presets_field(hass))
     if with_entity_id:
         fields.update(_entity_id_section())
     return fields
+
+
+def _settings_presets_field(hass: HomeAssistant) -> dict:
+    """Return a light's Settings presets field, which lists every preset by name."""
+    options = [
+        selector.SelectOptionDict(
+            value=preset.entry_id, label=_entry_settings(preset)[CONF_NAME]
+        )
+        for preset in _preset_entries(hass)
+    ]
+    return {
+        vol.Optional(CONF_SETTINGS_PRESETS): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=sorted(options, key=lambda option: option["label"].casefold()),
+                multiple=True,
+            )
+        )
+    }
+
+
+def _with_existing_presets(
+    hass: HomeAssistant, data: dict[str, Any], stored: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Return a light's settings as they can be stored or shown.
+
+    The list is data's, without a preset deleted while the form was open. The
+    chosen preset is the stored one, as long as the list has it. A light that
+    offers none has neither key.
+    """
+    result = {k: v for k, v in data.items() if k not in SETTINGS_PRESET_KEYS}
+    offered = [preset.entry_id for preset in existing_presets(hass, data)]
+    if offered:
+        result[CONF_SETTINGS_PRESETS] = offered
+    if (chosen := (stored or {}).get(CONF_SETTINGS_PRESET)) in offered:
+        result[CONF_SETTINGS_PRESET] = chosen
+    return result
+
+
+def _schedule_end_action_selector() -> selector.SelectSelector:
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=SCHEDULE_END_ACTIONS, translation_key=CONF_SCHEDULE_END_ACTION
+        )
+    )
 
 
 def _turn_on_selection_fields(hass: HomeAssistant, select_entities: list[str]) -> dict:
@@ -2092,6 +2208,27 @@ def _show_wrapped_lights(
     )
 
 
+def _show_light_selection(
+    flow: config_entries.ConfigFlow | config_entries.OptionsFlow,
+    select_entities: list[str],
+    previous: dict[str, Any],
+    user_input: dict[str, Any] | None,
+    errors: dict[str, str],
+) -> config_entries.FlowResult:
+    """Show the turn-on selection step: the input, else the values it had before."""
+    suggested = {CONF_TURN_ON_SELECTION_ENTITIES: select_entities}
+    _carry_turn_on_selection(suggested, previous)
+    schema = vol.Schema(_turn_on_selection_fields(flow.hass, select_entities))
+    return flow.async_show_form(
+        step_id="light_selection",
+        data_schema=flow.add_suggested_values_to_schema(
+            schema, user_input if user_input is not None else suggested
+        ),
+        errors=errors,
+        description_placeholders={"entity_id": ", ".join(select_entities)},
+    )
+
+
 def _own_entity_ids(
     hass: HomeAssistant, entry: config_entries.ConfigEntry
 ) -> list[str]:
@@ -2132,16 +2269,72 @@ def _validate_keep_on_entities(
     members: Sequence[str],
 ) -> dict[str, str]:
     """Reject keep-on entities that are on whenever the light is, or never on."""
-    keep_on_entities = settings.get(CONF_KEEP_ON_ENTITIES) or []
-    if set(keep_on_entities) & _lights_lit_with(
-        hass, own_entities, members, keep_on_entities
-    ).union(own_entities):
+    if _kept_on_by_itself(hass, settings, own_entities, members):
         return {"base": "keep_on_entity_own"}
     if any(
-        split_entity_id(e)[0] not in _KEEP_ON_ENTITY_DOMAINS for e in keep_on_entities
+        split_entity_id(e)[0] not in _KEEP_ON_ENTITY_DOMAINS
+        for e in settings.get(CONF_KEEP_ON_ENTITIES) or []
     ):
         return {"base": "keep_on_entity_never_on"}
     return {}
+
+
+def _kept_on_by_itself(
+    hass: HomeAssistant,
+    settings: dict[str, Any],
+    own_entities: Sequence[str],
+    members: Sequence[str],
+) -> bool:
+    """Return True when a keep-on entity is on whenever the light is."""
+    keep_on_entities = settings.get(CONF_KEEP_ON_ENTITIES) or []
+    return (
+        not _lights_lit_with(hass, own_entities, members, keep_on_entities)
+        .union(own_entities)
+        .isdisjoint(keep_on_entities)
+    )
+
+
+def _validate_offered_presets(
+    hass: HomeAssistant,
+    data: dict[str, Any],
+    own_entities: Sequence[str],
+    members: Sequence[str],
+    placeholders: dict[str, str],
+) -> dict[str, str]:
+    """Reject a preset whose keep-on entities are on whenever this light is.
+
+    The preset's name goes into placeholders.
+    """
+    for preset in existing_presets(hass, data):
+        cfg = _entry_settings(preset)
+        settings_sets = [cfg.get(key) or {} for key in _SCHEDULED_LIGHT_SETTINGS_SETS]
+        if any(
+            _kept_on_by_itself(hass, settings, own_entities, members)
+            for settings in (cfg, *settings_sets)
+        ):
+            placeholders["preset"] = cfg[CONF_NAME]
+            return {CONF_SETTINGS_PRESETS: "preset_keep_on_entity_own"}
+    return {}
+
+
+def _validate_preset_keep_on_entities(
+    hass: HomeAssistant,
+    settings: dict[str, Any],
+    preset: config_entries.ConfigEntry | None,
+    placeholders: dict[str, str],
+) -> dict[str, str]:
+    """Check a preset's keep-on entities against every light that offers it.
+
+    The light's name goes into placeholders.
+    """
+    for light in lights_offering(hass, preset) if preset else ():
+        cfg = _entry_settings(light)
+        if _kept_on_by_itself(
+            hass, settings, _own_entity_ids(hass, light), cfg.get(CONF_LIGHTS, [])
+        ):
+            placeholders["light"] = cfg[CONF_NAME]
+            return {"base": "keep_on_entity_light"}
+    return _validate_keep_on_entities(hass, settings, (), ())
 
 
 def _conversion_eligible(cfg: dict[str, Any], *, to_scheduled: bool) -> bool:
@@ -2230,6 +2423,22 @@ class _ScheduledLightSettingsSteps:
         """Entities the light itself provides, which can't keep it on."""
         return []
 
+    def _settings_set_step_id(self, settings_set: str) -> str:
+        """Return the step ID of a settings set's form."""
+        return _SCHEDULED_LIGHT_STEP_IDS[settings_set]
+
+    def _settings_set_errors(
+        self, settings: dict[str, Any], placeholders: dict[str, str]
+    ) -> dict[str, str]:
+        """Check one settings set against the light's members and own entities."""
+        members = (self._scheduled_light_shared or {}).get(CONF_LIGHTS, [])
+        return {
+            **_validate_light_settings(self.hass, settings, members),
+            **_validate_keep_on_entities(
+                self.hass, settings, self._keep_on_exclusions(), members
+            ),
+        }
+
     async def _finish_scheduled_light(self) -> config_entries.FlowResult:
         """Complete the flow once both settings sets are stored."""
         raise NotImplementedError
@@ -2257,19 +2466,7 @@ class _ScheduledLightSettingsSteps:
         previous = self._scheduled_light_previous(settings_set)
         if user_input is not None:
             flat = _current_entity_ids(self.hass, _flatten_light(user_input))
-            errors = _validate_light_settings(
-                self.hass,
-                flat,
-                (self._scheduled_light_shared or {}).get(CONF_LIGHTS, []),
-            )
-            errors.update(
-                _validate_keep_on_entities(
-                    self.hass,
-                    flat,
-                    self._keep_on_exclusions(),
-                    (self._scheduled_light_shared or {}).get(CONF_LIGHTS, []),
-                )
-            )
+            errors = self._settings_set_errors(flat, placeholders)
             if not errors:
                 errors = await _validate_triggers(self.hass, flat, placeholders)
             if not errors:
@@ -2300,7 +2497,7 @@ class _ScheduledLightSettingsSteps:
         """Render one settings set's form: the input, else its settings so far."""
         previous = self._scheduled_light_previous(settings_set)
         return self.async_show_form(
-            step_id=_SCHEDULED_LIGHT_STEP_IDS[settings_set],
+            step_id=self._settings_set_step_id(settings_set),
             data_schema=self.add_suggested_values_to_schema(
                 vol.Schema(
                     _light_setting_fields(
@@ -2381,9 +2578,252 @@ class _ScheduledLightSettingsSteps:
         )
 
 
-class MoLightConfigFlow(
-    _ScheduledLightSettingsSteps, config_entries.ConfigFlow, domain=DOMAIN
-):
+# Copying a light's settings into a preset leaves these out.
+_NOT_IN_PRESETS = LOOK_KEYS.union(
+    (CONF_ENTITY_TYPE, CONF_ENTITY_ID, CONF_NAME, CONF_LIGHTS), SETTINGS_PRESET_KEYS
+)
+_PRESET_STEP_IDS = {
+    CONF_OUTSIDE_SCHEDULE_SETTINGS: "preset_outside",
+    CONF_INSIDE_SCHEDULE_SETTINGS: "preset_inside",
+}
+
+
+def _settings_for_preset(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Return a light's own settings for a preset to start from, without the look."""
+    settings = {k: v for k, v in cfg.items() if k not in _NOT_IN_PRESETS}
+    if cfg[CONF_ENTITY_TYPE] == ENTITY_TYPE_LIGHT:
+        return {**_NEW_LIGHT_PREFILL, **settings}
+    for settings_set in _SCHEDULED_LIGHT_SETTINGS_SETS:
+        settings[settings_set] = {
+            **_NEW_LIGHT_PREFILL,
+            **{
+                key: value
+                for key, value in cfg.get(settings_set, {}).items()
+                if key not in LOOK_KEYS
+            },
+        }
+    return settings
+
+
+class _LightPresetSteps(_ScheduledLightSettingsSteps):
+    """The Virtual Light Preset's forms, shared by the config and options flows.
+
+    They are those of the kind of light that the preset describes, without its
+    lights and entity ID. Their step IDs are their own because some of the texts
+    differ: a blank look means the light's own. The turn-on selection step is the
+    light's. All of it applies only once `_preset_type` is set.
+
+    Subclasses provide `_save_preset(settings)`.
+    """
+
+    _preset_type: str | None = None
+    # None for a new preset.
+    _preset_entry: config_entries.ConfigEntry | None = None
+    # What the forms start from: the preset's settings, or those of a light.
+    _preset_start: dict[str, Any]
+    _light_pending: dict[str, Any] | None
+    _light_selection_values: dict[str, Any]
+
+    def _save_preset(self, settings: dict[str, Any]) -> config_entries.FlowResult:
+        """Complete the flow with the preset's settings."""
+        raise NotImplementedError
+
+    def _settings_set_step_id(self, settings_set: str) -> str:
+        if self._preset_type is None:
+            return super()._settings_set_step_id(settings_set)
+        return _PRESET_STEP_IDS[settings_set]
+
+    def _settings_set_errors(
+        self, settings: dict[str, Any], placeholders: dict[str, str]
+    ) -> dict[str, str]:
+        if self._preset_type is None:
+            return super()._settings_set_errors(settings, placeholders)
+        return {
+            **_validate_light_settings(self.hass, settings, None),
+            **_validate_preset_keep_on_entities(
+                self.hass, settings, self._preset_entry, placeholders
+            ),
+        }
+
+    def _scheduled_light_previous(self, settings_set: str) -> dict[str, Any] | None:
+        if self._preset_type is None or settings_set not in self._preset_start:
+            return super()._scheduled_light_previous(settings_set)
+        return (
+            self._scheduled_light_settings[settings_set]
+            or self._preset_start[settings_set]
+        )
+
+    async def _scheduled_light_next(
+        self, settings_set: str
+    ) -> config_entries.FlowResult:
+        if self._preset_type is None or settings_set == CONF_OUTSIDE_SCHEDULE_SETTINGS:
+            return await super()._scheduled_light_next(settings_set)
+        return self._finish_preset(
+            {**self._scheduled_light_shared, **self._scheduled_light_settings}
+        )
+
+    async def _preset_first_form(self) -> config_entries.FlowResult:
+        if self._preset_type == ENTITY_TYPE_SCHEDULED_LIGHT:
+            return await self.async_step_preset_scheduled_light()
+        return await self.async_step_preset_light()
+
+    async def async_step_preset_light(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Configure a preset for a regular Virtual Light."""
+        errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {}
+        if user_input is not None:
+            flat = _current_entity_ids(self.hass, _flatten_light(user_input))
+            errors = self._settings_set_errors(flat, placeholders)
+            errors.update(_validate_match_schedule_after_restart(flat))
+            errors.update(_validate_preset_name(self.hass, flat, self._preset_entry))
+            if not _schedule_sensor_is_allowed(
+                self.hass,
+                flat.get(CONF_SCHEDULE_SENSOR),
+                legacy_entity=self._preset_start.get(CONF_SCHEDULE_SENSOR),
+            ):
+                errors["base"] = "schedule_sensor_not_schedule"
+            if not errors:
+                errors = await _validate_triggers(self.hass, flat, placeholders)
+            if not errors:
+                if flat.get(CONF_TURN_ON_SELECTION_ENTITIES):
+                    self._light_pending = {"flat": flat}
+                    return await self.async_step_light_selection()
+                _validate_turn_on_selection(self.hass, flat)
+                return self._finish_preset(_clean_optional_values(flat))
+        return self._show_preset_light_form(user_input, errors, placeholders)
+
+    def _show_preset_light_form(
+        self,
+        values: dict[str, Any] | None,
+        errors: dict[str, str],
+        placeholders: dict[str, str],
+    ) -> config_entries.FlowResult:
+        """Render a regular preset's form: the input, else what it starts from."""
+        start = self._preset_start
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME): str,
+                **_light_setting_fields(
+                    self.hass, legacy_schedule=start.get(CONF_SCHEDULE_SENSOR)
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="preset_light",
+            data_schema=self.add_suggested_values_to_schema(
+                schema, values or _nest_light(start or _NEW_LIGHT_PREFILL)
+            ),
+            errors=errors,
+            description_placeholders=placeholders,
+        )
+
+    async def _preset_light_selection(
+        self, user_input: dict[str, Any] | None
+    ) -> config_entries.FlowResult:
+        """Choose the turn-on selection values of a preset for a regular light."""
+        flat = dict(self._light_pending["flat"])
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            flat.update(user_input)
+            flat = _current_entity_ids(self.hass, flat)
+            errors = _validate_turn_on_selection(self.hass, flat)
+            if not errors:
+                self._light_selection_values = flat
+                return self._finish_preset(_clean_optional_values(flat))
+        return _show_light_selection(
+            self,
+            flat[CONF_TURN_ON_SELECTION_ENTITIES],
+            self._light_selection_values,
+            user_input,
+            errors,
+        )
+
+    async def async_step_preset_scheduled_light(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Choose the name and schedule of a preset for a Virtual Scheduled Light."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            user_input = _current_entity_ids(self.hass, user_input)
+            errors = _validate_preset_name(self.hass, user_input, self._preset_entry)
+            if not _schedule_sensor_is_allowed(
+                self.hass,
+                user_input[CONF_SCHEDULE_SENSOR],
+                legacy_entity=self._preset_start.get(CONF_SCHEDULE_SENSOR),
+            ):
+                errors[CONF_SCHEDULE_SENSOR] = "schedule_sensor_not_schedule"
+            if not errors:
+                self._scheduled_light_shared = user_input
+                return await self.async_step_preset_outside()
+        return self._show_preset_scheduled_light_form(user_input, errors)
+
+    def _show_preset_scheduled_light_form(
+        self, values: dict[str, Any] | None, errors: dict[str, str]
+    ) -> config_entries.FlowResult:
+        """Render a scheduled preset's first form: the input, else its start."""
+        start = self._preset_start
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME): str,
+                vol.Required(CONF_SCHEDULE_SENSOR): _schedule_sensor_selector(
+                    self.hass, legacy_entity=start.get(CONF_SCHEDULE_SENSOR)
+                ),
+                vol.Required(
+                    CONF_SCHEDULE_END_ACTION, default=DEFAULT_SCHEDULE_END_ACTION
+                ): _schedule_end_action_selector(),
+            }
+        )
+        return self.async_show_form(
+            step_id="preset_scheduled_light",
+            data_schema=self.add_suggested_values_to_schema(schema, values or start),
+            errors=errors,
+        )
+
+    async def async_step_preset_outside(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Configure the preset's settings for while the schedule is off."""
+        return await self.async_step_scheduled_light_outside(user_input)
+
+    async def async_step_preset_inside(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Configure the preset's settings for while the schedule is on."""
+        return await self.async_step_scheduled_light_inside(user_input)
+
+    def _finish_preset(self, data: dict[str, Any]) -> config_entries.FlowResult:
+        """Check the preset as things are now, and save it.
+
+        While its forms were open, another preset may have taken the name, a light
+        may have started offering this one, and a sensor may have changed.
+        """
+        data, removed = current_references(self.hass, data)
+        scheduled = self._preset_type == ENTITY_TYPE_SCHEDULED_LIGHT
+        placeholders: dict[str, str] = {}
+        for settings_set in _SCHEDULED_LIGHT_SETTINGS_SETS if scheduled else ():
+            if current_references(self.hass, data[settings_set])[1]:
+                errors = {"base": "reference_removed"}
+            else:
+                errors = self._settings_set_errors(data[settings_set], placeholders)
+            if errors:
+                return self._show_scheduled_light_settings_set_form(
+                    settings_set, None, errors, placeholders
+                )
+        errors = {"base": "reference_removed"} if removed else {}
+        if not errors and not scheduled:
+            errors = self._settings_set_errors(data, placeholders)
+        if not errors:
+            errors = _validate_preset_name(self.hass, data, self._preset_entry)
+        if not errors:
+            return self._save_preset(data)
+        if scheduled:
+            return self._show_preset_scheduled_light_form(data, errors)
+        return self._show_preset_light_form(_nest_light(data), errors, placeholders)
+
+
+class MoLightConfigFlow(_LightPresetSteps, config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for MoLight."""
 
     VERSION = CONFIG_ENTRY_VERSION
@@ -2413,6 +2853,7 @@ class MoLightConfigFlow(
         self._scheduled_light_shared: dict[str, Any] | None = None
         self._scheduled_light_shared_input: dict[str, Any] | None = None
         self._init_scheduled_light_steps()
+        self._preset_start = {}
         self._schedule_definition = SCHEDULE_DEFINITION_TIME
         # Stashed sensor/role/mode between the two sensor assignment steps.
         self._assign: dict[str, Any] = {}
@@ -2441,6 +2882,7 @@ class MoLightConfigFlow(
             ENTITY_TYPE_COMBINED_SCHEDULE: self.async_step_combined_schedule,
             ENTITY_TYPE_LIGHT: self.async_step_light,
             ENTITY_TYPE_SCHEDULED_LIGHT: self.async_step_scheduled_light,
+            ENTITY_TYPE_LIGHT_PRESET: self.async_step_light_preset,
             ENTITY_TYPE_REMOTE: self.async_step_remote,
         }[entity_type]
 
@@ -2589,6 +3031,7 @@ class MoLightConfigFlow(
             }
             return await self.async_step_confirm_wrapped_lights(), {}
         data = {k: v for k, v in data.items() if k != CONF_ENTITY_ID}
+        data = _with_existing_presets(self.hass, data)
         if obj:
             data[CONF_ENTITY_ID] = obj
         if needs_confirm:
@@ -2625,12 +3068,15 @@ class MoLightConfigFlow(
             return await self._finish_scheduled_light()
         # An occupancy timeout or a keep-on group may have changed meanwhile.
         data = create["data"]
-        _, errors = _stale_light_settings(self.hass, data, self._new_light_ids(data))
+        placeholders: dict[str, str] = {}
+        _, errors = _stale_light_settings(
+            self.hass, data, placeholders, self._new_light_ids(data)
+        )
         if not errors:
             result, errors = await self._resolve_and_create(**create)
             if result is not None:
                 return result
-        return self._show_light_form(create["prefill"], errors)
+        return self._show_light_form(create["prefill"], errors, placeholders)
 
     async def async_step_entity_id_proceed(
         self, user_input: dict[str, Any] | None = None
@@ -2643,24 +3089,27 @@ class MoLightConfigFlow(
                 reason="reference_removed",
                 description_placeholders={"entity_id": removed},
             )
+        placeholders: dict[str, str] = {}
         settings_set, errors = _stale_light_settings(
-            self.hass, data, self._new_light_ids(data)
+            self.hass, data, placeholders, self._new_light_ids(data)
         )
-        if errors:
+        if settings_set is not None:
             # An occupancy timeout or keep-on group changed while the menu was open.
-            if settings_set is not None:
-                return self._show_scheduled_light_settings_set_form(
-                    settings_set, None, errors
-                )
-            return self._show_light_form(pending["user_input"], errors)
+            return self._show_scheduled_light_settings_set_form(
+                settings_set, None, errors
+            )
         entity_type = pending["entity_type"]
         if entity_type in _VIRTUAL_LIGHT_TYPES and (
-            errors := self._new_light_errors(data)
+            errors := errors or self._new_light_errors(data)
         ):
             if entity_type == ENTITY_TYPE_SCHEDULED_LIGHT:
-                return self._show_scheduled_light_form(pending["user_input"], errors)
-            return self._show_light_form(pending["user_input"], errors)
-        return self.async_create_entry(title=pending["name"], data=data)
+                return self._show_scheduled_light_form(
+                    pending["user_input"], errors, placeholders
+                )
+            return self._show_light_form(pending["user_input"], errors, placeholders)
+        return self.async_create_entry(
+            title=pending["name"], data=_with_existing_presets(self.hass, data)
+        )
 
     async def async_step_entity_id_change(
         self, user_input: dict[str, Any] | None = None
@@ -2708,6 +3157,7 @@ class MoLightConfigFlow(
                                 ENTITY_TYPE_COMBINED_SCHEDULE,
                                 ENTITY_TYPE_LIGHT,
                                 ENTITY_TYPE_SCHEDULED_LIGHT,
+                                ENTITY_TYPE_LIGHT_PRESET,
                                 ENTITY_TYPE_REMOTE,
                             ],
                             translation_key=CONF_ENTITY_TYPE,
@@ -4090,6 +4540,15 @@ class MoLightConfigFlow(
                     flat.get(CONF_LIGHTS, []),
                 )
             )
+            errors.update(
+                _validate_offered_presets(
+                    self.hass,
+                    flat,
+                    self._new_light_ids(flat),
+                    flat.get(CONF_LIGHTS, []),
+                    placeholders,
+                )
+            )
             errors.update(_validate_stage_transitions(flat))
             errors.update(_validate_colors(flat))
             errors.update(
@@ -4149,12 +4608,16 @@ class MoLightConfigFlow(
                         multiple=True,
                     )
                 ),
-                **_light_setting_fields(self.hass, with_entity_id=True),
+                **_light_setting_fields(
+                    self.hass, with_entity_id=True, with_presets=True
+                ),
             }
         )
         return self.async_show_form(
             step_id="light",
-            data_schema=self.add_suggested_values_to_schema(schema, prefill),
+            data_schema=self.add_suggested_values_to_schema(
+                schema, _with_existing_presets(self.hass, prefill)
+            ),
             errors=errors,
             description_placeholders=placeholders,
         )
@@ -4163,9 +4626,12 @@ class MoLightConfigFlow(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.FlowResult:
         """Configure the option source entity and fixed/fallback option."""
+        if self._preset_type is not None:
+            return await self._preset_light_selection(user_input)
         pending = self._light_pending
         flat = dict(pending["flat"])
         errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {}
 
         if user_input is not None:
             flat.update(user_input)
@@ -4176,6 +4642,7 @@ class MoLightConfigFlow(
                 errors := _stale_light_settings(
                     self.hass,
                     {CONF_ENTITY_TYPE: ENTITY_TYPE_LIGHT, **flat},
+                    placeholders,
                     self._discovery_light_ids()
                     if discovery
                     else self._new_light_ids(flat),
@@ -4185,7 +4652,7 @@ class MoLightConfigFlow(
                 # An occupancy timeout or keep-on group changed with this step open.
                 if discovery:
                     return self._show_discover_light_defaults(_nest_light(flat), errors)
-                return self._show_light_form(pending["prefill"], errors)
+                return self._show_light_form(pending["prefill"], errors, placeholders)
             if not errors:
                 self._light_selection_values = {
                     key: flat[key]
@@ -4211,17 +4678,12 @@ class MoLightConfigFlow(
                 # been taken since; only that form can change them.
                 return self._show_light_form(pending["prefill"], errors)
 
-        select_entities = flat[CONF_TURN_ON_SELECTION_ENTITIES]
-        suggested = {CONF_TURN_ON_SELECTION_ENTITIES: select_entities}
-        _carry_turn_on_selection(suggested, self._light_selection_values)
-        schema = vol.Schema(_turn_on_selection_fields(self.hass, select_entities))
-        return self.async_show_form(
-            step_id="light_selection",
-            data_schema=self.add_suggested_values_to_schema(
-                schema, user_input if user_input is not None else suggested
-            ),
-            errors=errors,
-            description_placeholders={"entity_id": ", ".join(select_entities)},
+        return _show_light_selection(
+            self,
+            flat[CONF_TURN_ON_SELECTION_ENTITIES],
+            self._light_selection_values,
+            user_input,
+            errors,
         )
 
     # ------------------------------------------------------------------
@@ -4233,6 +4695,7 @@ class MoLightConfigFlow(
     ) -> config_entries.FlowResult:
         """Choose the shared identity, member lights and schedule."""
         errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {}
         if user_input is not None:
             flat = _current_entity_ids(self.hass, _flatten_light(user_input))
             errors = _validate_name(flat)
@@ -4242,6 +4705,15 @@ class MoLightConfigFlow(
                 self.hass, flat.get(CONF_SCHEDULE_SENSOR)
             ):
                 errors[CONF_SCHEDULE_SENSOR] = "schedule_sensor_not_schedule"
+            errors.update(
+                _validate_offered_presets(
+                    self.hass,
+                    flat,
+                    self._new_light_ids(flat),
+                    flat.get(CONF_LIGHTS, []),
+                    placeholders,
+                )
+            )
             if not errors:
                 errors.update(self._new_light_errors(flat))
             if not errors:
@@ -4249,10 +4721,13 @@ class MoLightConfigFlow(
                 self._scheduled_light_shared_input = user_input
                 return await self.async_step_scheduled_light_outside()
 
-        return self._show_scheduled_light_form(user_input, errors)
+        return self._show_scheduled_light_form(user_input, errors, placeholders)
 
     def _show_scheduled_light_form(
-        self, user_input: dict[str, Any] | None, errors: dict[str, str]
+        self,
+        user_input: dict[str, Any] | None,
+        errors: dict[str, str],
+        placeholders: dict[str, str] | None = None,
     ) -> config_entries.FlowResult:
         """Render the shared first form, prefilled from input or the stash."""
         schema = vol.Schema(
@@ -4270,21 +4745,19 @@ class MoLightConfigFlow(
                 ),
                 vol.Required(
                     CONF_SCHEDULE_END_ACTION, default=DEFAULT_SCHEDULE_END_ACTION
-                ): selector.SelectSelector(
-                    selector.SelectSelectorConfig(
-                        options=SCHEDULE_END_ACTIONS,
-                        translation_key=CONF_SCHEDULE_END_ACTION,
-                    )
-                ),
+                ): _schedule_end_action_selector(),
+                **_settings_presets_field(self.hass),
                 **_entity_id_section(),
             }
         )
         return self.async_show_form(
             step_id="scheduled_light",
             data_schema=self.add_suggested_values_to_schema(
-                schema, user_input or self._prefill or {}
+                schema,
+                _with_existing_presets(self.hass, user_input or self._prefill or {}),
             ),
             errors=errors,
+            description_placeholders=placeholders,
         )
 
     def _scheduled_light_defaults(self, settings_set: str) -> dict[str, Any] | None:
@@ -4310,9 +4783,14 @@ class MoLightConfigFlow(
                 return self._show_scheduled_light_settings_set_form(
                     settings_set, None, {"base": "reference_removed"}
                 )
+        placeholders: dict[str, str] = {}
         settings_set, errors = _stale_light_settings(
-            self.hass, data, self._keep_on_exclusions()
+            self.hass, data, placeholders, self._keep_on_exclusions()
         )
+        if errors and settings_set is None:
+            return self._show_scheduled_light_form(
+                self._scheduled_light_shared_input, errors, placeholders
+            )
         if errors:
             # An occupancy timeout or keep-on group changed while a later step was open.
             return self._show_scheduled_light_settings_set_form(
@@ -4332,6 +4810,71 @@ class MoLightConfigFlow(
         # keeping both completed settings forms.
         return self._show_scheduled_light_form(
             self._scheduled_light_shared_input, errors
+        )
+
+    # ------------------------------------------------------------------
+    # Virtual Light Preset
+    # ------------------------------------------------------------------
+
+    async def async_step_light_preset(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Choose which kind of light the preset describes."""
+        if user_input is not None:
+            self._preset_type = user_input[CONF_PRESET_TYPE]
+            return await self.async_step_preset_start()
+        return self.async_show_form(
+            step_id="light_preset",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_PRESET_TYPE, default=ENTITY_TYPE_LIGHT
+                    ): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=PRESET_TYPES, translation_key=CONF_PRESET_TYPE
+                        )
+                    )
+                }
+            ),
+        )
+
+    async def async_step_preset_start(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.FlowResult:
+        """Choose a light of that kind to copy settings from, if there is one."""
+        lights = _virtual_light_entries(self.hass, (self._preset_type,))
+        errors: dict[str, str] = {}
+        if user_input is not None and (picked := user_input.get(CONF_START_FROM_LIGHT)):
+            light = lights.get(entity_id_changed_to(self.hass, picked) or picked)
+            if light is None:
+                errors[CONF_START_FROM_LIGHT] = "reference_removed"
+            else:
+                self._preset_start = _settings_for_preset(_entry_settings(light))
+        if not lights or (user_input is not None and not errors):
+            return await self._preset_first_form()
+        return self.async_show_form(
+            step_id="preset_start",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(CONF_START_FROM_LIGHT): selector.EntitySelector(
+                        selector.EntitySelectorConfig(
+                            domain="light", include_entities=sorted(lights)
+                        )
+                    )
+                }
+            ),
+            errors=errors,
+        )
+
+    def _save_preset(self, settings: dict[str, Any]) -> config_entries.FlowResult:
+        """Create the preset's entry."""
+        return self.async_create_entry(
+            title=settings[CONF_NAME],
+            data={
+                CONF_ENTITY_TYPE: ENTITY_TYPE_LIGHT_PRESET,
+                CONF_PRESET_TYPE: self._preset_type,
+                **settings,
+            },
         )
 
     # ------------------------------------------------------------------
@@ -4383,7 +4926,7 @@ class MoLightConfigFlow(
 # ---------------------------------------------------------------------------
 
 
-class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlow):
+class MoLightOptionsFlow(_LightPresetSteps, config_entries.OptionsFlow):
     """Allow editing a virtual entity's settings after creation."""
 
     def __init__(self, entry: config_entries.ConfigEntry) -> None:
@@ -4402,6 +4945,11 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
         }
         self._scheduled_light_shared: dict[str, Any] | None = None
         self._init_scheduled_light_steps()
+        if self._cfg[CONF_ENTITY_TYPE] == ENTITY_TYPE_LIGHT_PRESET:
+            # Like the entity type, it is only in the data.
+            self._preset_type = entry.data[CONF_PRESET_TYPE]
+            self._preset_entry = entry
+            self._preset_start = self._cfg
         # Entry settings held while the wrapped-lights step is shown, and the
         # wrapped lights it has already named.
         self._wrapped_pending: dict[str, Any] | None = None
@@ -4451,8 +4999,8 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
             ):
                 self._wrapped_pending = {"lights": wrapped, "data": data}
                 return _show_wrapped_lights(self, wrapped)
-            # As stored now: one may have been picked or deleted since the form opened.
-            data |= _stored_presets(_entry_settings(self._entry))
+            # As stored now: another may have been picked since the form opened.
+            data = _with_existing_presets(self.hass, data, _entry_settings(self._entry))
         name = data[CONF_NAME]
         if name != self._entry.title:
             self.hass.config_entries.async_update_entry(
@@ -4469,14 +5017,40 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
         if self._cfg[CONF_ENTITY_TYPE] == ENTITY_TYPE_SCHEDULED_LIGHT:
             return await self._finish_scheduled_light()
         data = pending["data"]
+        placeholders: dict[str, str] = {}
         # An occupancy timeout or a keep-on group may have changed meanwhile.
         if errors := _stale_light_settings(
             self.hass,
             {CONF_ENTITY_TYPE: ENTITY_TYPE_LIGHT, **data},
+            placeholders,
             self._keep_on_exclusions(),
         )[1]:
-            return self._show_light_form(_nest_light(data), errors)
+            return self._show_light_form(_nest_light(data), errors, placeholders)
         return self._finish(data)
+
+    def _save_preset(self, settings: dict[str, Any]) -> config_entries.FlowResult:
+        """Store the preset's edited settings."""
+        return self._finish(settings)
+
+    def _preset_in_use_section(self) -> dict:
+        """Return the section that says which settings preset the light uses, if any."""
+        if chosen_preset(self.hass, self._entry) is None:
+            return {}
+        return {
+            vol.Optional(SECTION_PRESET_IN_USE): section(
+                vol.Schema({}), {"collapsed": False}
+            )
+        }
+
+    def _with_preset_in_use(self, placeholders: dict[str, str] | None) -> dict:
+        """Add the name that the section above shows to a form's placeholders."""
+        preset = chosen_preset(self.hass, self._entry)
+        name = (
+            {}
+            if preset is None
+            else {"chosen_preset": _entry_settings(preset)[CONF_NAME]}
+        )
+        return {**(placeholders or {}), **name}
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -4490,6 +5064,7 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
             ENTITY_TYPE_COMBINED_SCHEDULE: self.async_step_combined_schedule,
             ENTITY_TYPE_LIGHT: self.async_step_light,
             ENTITY_TYPE_SCHEDULED_LIGHT: self.async_step_scheduled_light,
+            ENTITY_TYPE_LIGHT_PRESET: self._preset_first_form,
             ENTITY_TYPE_REMOTE: self.async_step_remote,
         }[self._cfg[CONF_ENTITY_TYPE]]()
 
@@ -4868,6 +5443,15 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
                     flat.get(CONF_LIGHTS, []),
                 )
             )
+            errors.update(
+                _validate_offered_presets(
+                    self.hass,
+                    flat,
+                    self._keep_on_exclusions(),
+                    flat.get(CONF_LIGHTS, []),
+                    placeholders,
+                )
+            )
             errors.update(_validate_name(flat))
             errors.update(_validate_stage_transitions(flat))
             errors.update(_validate_colors(flat))
@@ -4909,6 +5493,7 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
         # be cleared back to blank once given a value.
         schema = vol.Schema(
             {
+                **self._preset_in_use_section(),
                 vol.Required(CONF_NAME, default=cfg[CONF_NAME]): str,
                 vol.Required(
                     CONF_LIGHTS, default=cfg.get(CONF_LIGHTS, [])
@@ -4931,6 +5516,7 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
                 ),
                 **_light_setting_fields(
                     self.hass,
+                    with_presets=True,
                     legacy_schedule=cfg.get(CONF_SCHEDULE_SENSOR),
                     keep_on_exclusions=_picker_exclusions(
                         _keep_on_picker_exclusions(
@@ -4946,18 +5532,21 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
         return self.async_show_form(
             step_id="light",
             data_schema=self.add_suggested_values_to_schema(
-                schema, values or _nest_light(cfg)
+                schema, _with_existing_presets(self.hass, values or _nest_light(cfg))
             ),
             errors=errors,
-            description_placeholders=placeholders,
+            description_placeholders=self._with_preset_in_use(placeholders),
         )
 
     async def async_step_light_selection(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.FlowResult:
         """Edit the option source entity and fixed/fallback option."""
+        if self._preset_type is not None:
+            return await self._preset_light_selection(user_input)
         flat = dict(self._light_pending["flat"])
         errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {}
 
         if user_input is not None:
             flat.update(user_input)
@@ -4967,25 +5556,21 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
                 errors := _stale_light_settings(
                     self.hass,
                     {CONF_ENTITY_TYPE: ENTITY_TYPE_LIGHT, **flat},
+                    placeholders,
                     self._keep_on_exclusions(),
                 )[1]
             ):
                 # An occupancy timeout or keep-on group changed with this step open.
-                return self._show_light_form(_nest_light(flat), errors)
+                return self._show_light_form(_nest_light(flat), errors, placeholders)
             if not errors:
                 return self._finish(_clean_optional_values(flat))
 
-        select_entities = flat[CONF_TURN_ON_SELECTION_ENTITIES]
-        suggested = {CONF_TURN_ON_SELECTION_ENTITIES: select_entities}
-        _carry_turn_on_selection(suggested, self._light_selection_values)
-        schema = vol.Schema(_turn_on_selection_fields(self.hass, select_entities))
-        return self.async_show_form(
-            step_id="light_selection",
-            data_schema=self.add_suggested_values_to_schema(
-                schema, user_input if user_input is not None else suggested
-            ),
-            errors=errors,
-            description_placeholders={"entity_id": ", ".join(select_entities)},
+        return _show_light_selection(
+            self,
+            flat[CONF_TURN_ON_SELECTION_ENTITIES],
+            self._light_selection_values,
+            user_input,
+            errors,
         )
 
     # ------------------------------------------------------------------
@@ -4997,8 +5582,10 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
     ) -> config_entries.FlowResult:
         """Edit the shared identity, member lights and schedule."""
         errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {}
         if user_input is not None:
             user_input = _current_entity_ids(self.hass, user_input)
+            user_input.pop(SECTION_PRESET_IN_USE, None)
             errors = _validate_name(user_input)
             if not user_input.get(CONF_LIGHTS):
                 errors[CONF_LIGHTS] = "lights_required"
@@ -5018,13 +5605,31 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
                 legacy_entity=self._cfg.get(CONF_SCHEDULE_SENSOR),
             ):
                 errors[CONF_SCHEDULE_SENSOR] = "schedule_sensor_not_schedule"
+            errors.update(
+                _validate_offered_presets(
+                    self.hass,
+                    user_input,
+                    self._keep_on_exclusions(),
+                    user_input.get(CONF_LIGHTS, []),
+                    placeholders,
+                )
+            )
             if not errors:
                 self._scheduled_light_shared = dict(user_input)
                 return await self.async_step_scheduled_light_outside()
+        return self._show_scheduled_light_form(user_input, errors, placeholders)
 
+    def _show_scheduled_light_form(
+        self,
+        values: dict[str, Any] | None,
+        errors: dict[str, str],
+        placeholders: dict[str, str],
+    ) -> config_entries.FlowResult:
+        """Render the shared first form: the input, else the entry settings."""
         cfg = self._cfg
         schema = vol.Schema(
             {
+                **self._preset_in_use_section(),
                 vol.Required(CONF_NAME, default=cfg[CONF_NAME]): str,
                 vol.Required(
                     CONF_LIGHTS, default=cfg.get(CONF_LIGHTS, [])
@@ -5055,18 +5660,17 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
                     default=cfg.get(
                         CONF_SCHEDULE_END_ACTION, DEFAULT_SCHEDULE_END_ACTION
                     ),
-                ): selector.SelectSelector(
-                    selector.SelectSelectorConfig(
-                        options=SCHEDULE_END_ACTIONS,
-                        translation_key=CONF_SCHEDULE_END_ACTION,
-                    )
-                ),
+                ): _schedule_end_action_selector(),
+                **_settings_presets_field(self.hass),
             }
         )
         return self.async_show_form(
             step_id="scheduled_light",
-            data_schema=self.add_suggested_values_to_schema(schema, user_input or cfg),
+            data_schema=self.add_suggested_values_to_schema(
+                schema, _with_existing_presets(self.hass, values or cfg)
+            ),
             errors=errors,
+            description_placeholders=self._with_preset_in_use(placeholders),
         )
 
     def _scheduled_light_defaults(self, settings_set: str) -> dict[str, Any] | None:
@@ -5076,11 +5680,17 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
     async def _finish_scheduled_light(self) -> config_entries.FlowResult:
         """Store both settings sets as the entry's complete options."""
         data = {**self._scheduled_light_shared, **self._scheduled_light_settings}
+        placeholders: dict[str, str] = {}
         settings_set, errors = _stale_light_settings(
             self.hass,
             {CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULED_LIGHT, **data},
+            placeholders,
             self._keep_on_exclusions(),
         )
+        if errors and settings_set is None:
+            return self._show_scheduled_light_form(
+                self._scheduled_light_shared, errors, placeholders
+            )
         if errors:
             # An occupancy timeout or keep-on group changed while a later step was open.
             return self._show_scheduled_light_settings_set_form(

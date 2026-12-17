@@ -516,6 +516,8 @@ RELOAD_GRACE = 10
 # as that light, and has no entities. A light that offers presets gets a
 # "<name> Settings Preset" picker, and loads with the settings of the chosen one.
 CONF_PRESET_TYPE = "preset_type"  # ENTITY_TYPE_LIGHT or ENTITY_TYPE_SCHEDULED_LIGHT
+CONF_START_FROM_LIGHT = "start_from_light"  # form-only: the light to copy from
+PRESET_TYPES = [ENTITY_TYPE_LIGHT, ENTITY_TYPE_SCHEDULED_LIGHT]
 # On a light: the entry IDs of the presets it offers, and of the one chosen,
 # which is absent while the light uses its own settings.
 CONF_SETTINGS_PRESETS = "settings_presets"
@@ -523,6 +525,8 @@ CONF_SETTINGS_PRESET = "settings_preset"
 SETTINGS_PRESET_KEYS = (CONF_SETTINGS_PRESETS, CONF_SETTINGS_PRESET)
 # The picker's option for the light's own settings.
 OPTION_OWN_SETTINGS = "own_settings"
+# No preset can have the option's name, or the one it is shown with (lower case).
+RESERVED_PRESET_NAMES = (OPTION_OWN_SETTINGS, "own settings")
 # Tells the pickers that a preset was edited, since its name may have changed.
 SIGNAL_PRESET_EDITED = DOMAIN + "_preset_edited"
 

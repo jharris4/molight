@@ -4,7 +4,7 @@ A preset entry has settings and no entities. A light that offers presets gets a
 "<name> Settings Preset" picker, and runs on the settings of the one chosen there,
 with its own name, lights and, where the preset leaves it blank, look.
 
-No form makes a preset yet, so these tests add the entries directly.
+These tests add the entries directly. tests/test_light_preset_forms.py has the forms.
 """
 
 from __future__ import annotations
@@ -1194,11 +1194,14 @@ async def _open_form(hass: HomeAssistant, light: MockConfigEntry) -> str:
     return result["flow_id"]
 
 
-async def _save_form(hass: HomeAssistant, flow_id: str, seconds: int) -> None:
+async def _save_form(
+    hass: HomeAssistant, flow_id: str, seconds: int, *presets: MockConfigEntry
+) -> None:
     result = await hass.config_entries.options.async_configure(
         flow_id,
         {
             **EMPTY_LIGHT_SECTIONS,
+            CONF_SETTINGS_PRESETS: [preset.entry_id for preset in presets],
             CONF_NAME: "Hall",
             CONF_LIGHTS: [REAL],
             CONF_TURN_OFF_TIMEOUT: seconds,
@@ -1214,10 +1217,10 @@ async def test_a_saved_light_form_keeps_the_presets(hass: HomeAssistant) -> None
     light = _light(preset)
     await _start(hass, preset, light, lit=True)
 
-    await _save_form(hass, await _open_form(hass, light), 120)
+    await _save_form(hass, await _open_form(hass, light), 120, preset)
     assert _finishes_in(hass) == 120
     await _pick(hass, "Decorative")
-    await _save_form(hass, await _open_form(hass, light), 90)
+    await _save_form(hass, await _open_form(hass, light), 90, preset)
 
     assert hass.states.get(PICKER).state == "Decorative"
     assert _finishes_in(hass) == 300
@@ -1244,6 +1247,7 @@ async def test_a_saved_scheduled_light_form_keeps_the_presets(
             CONF_NAME: "Hall",
             CONF_LIGHTS: [REAL],
             CONF_SCHEDULE_SENSOR: "binary_sensor.test_schedule",
+            CONF_SETTINGS_PRESETS: [preset.entry_id],
         },
         {**EMPTY_LIGHT_SECTIONS, CONF_TURN_OFF_TIMEOUT: 90},
         {**EMPTY_INSIDE_LIGHT_SECTIONS, CONF_TURN_OFF_TIMEOUT: 120},
@@ -1269,7 +1273,7 @@ async def test_a_form_left_open_saves_the_preset_chosen_since(
     flow_id = await _open_form(hass, light)
 
     await _pick(hass, "Porch")
-    await _save_form(hass, flow_id, 90)
+    await _save_form(hass, flow_id, 90, tree, porch)
 
     assert hass.states.get(PICKER).state == "Porch"
 
@@ -1284,7 +1288,7 @@ async def test_a_form_left_open_does_not_bring_a_deleted_preset_back(
 
     await hass.config_entries.async_remove(tree.entry_id)
     await settle(hass)
-    await _save_form(hass, flow_id, 90)
+    await _save_form(hass, flow_id, 90, tree, porch)
 
     assert light.options[CONF_SETTINGS_PRESETS] == [porch.entry_id]
     assert CONF_SETTINGS_PRESET not in light.options

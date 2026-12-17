@@ -537,11 +537,13 @@
         "data": {
           "name": "Name",
           "lights": "Lights to control",
-          "turn_off_timeout": "Turn-off timeout"
+          "turn_off_timeout": "Turn-off timeout",
+          "settings_presets": "Settings presets"
         },
         "data_description": {
           "lights": "The real lights this virtual light turns on and off as one.",
-          "turn_off_timeout": "Seconds the lights stay on after the last activity, or after occupancy clears, before turning off. Must be at least the occupancy timeout of the occupancy sensor and maintain occupancy sensor (if specified). Leave blank for no timer: the lights stay on until turned off manually, by a false detection or by a schedule window end, and the effect and warn stages must be 0."
+          "turn_off_timeout": "Seconds the lights stay on after the last activity, or after occupancy clears, before turning off. Must be at least the occupancy timeout of the occupancy sensor and maintain occupancy sensor (if specified). Leave blank for no timer: the lights stay on until turned off manually, by a false detection or by a schedule window end, and the effect and warn stages must be 0.",
+          "settings_presets": "Optional. The Virtual Light Presets that this light can switch to. With at least one, the light gets a Settings Preset select entity that picks one of them, or the light's own settings. To make one, use Add entry and choose Virtual Light Preset."
         },
         "sections": {
           "sensors": {
@@ -653,12 +655,14 @@
           "name": "Name",
           "lights": "Lights to control",
           "schedule_sensor": "Schedule sensor",
-          "schedule_end_action": "At schedule end"
+          "schedule_end_action": "At schedule end",
+          "settings_presets": "Settings presets"
         },
         "data_description": {
           "lights": "The real lights this virtual light controls as one.",
           "schedule_sensor": "When this schedule is off, outside-schedule settings are used. When it is on, inside-schedule settings are used.",
-          "schedule_end_action": "What the schedule's end does to a light that is still on. Turn off: it goes off and stays off until a sensor in the outside-schedule settings next changes. Switch state: its state and timer are recalculated from the outside-schedule settings' sensors and their latest_occupied_time. Keep state: it keeps only its running timer. An off light is re-checked against the outside-schedule settings' sensors in every case."
+          "schedule_end_action": "What the schedule's end does to a light that is still on. Turn off: it goes off and stays off until a sensor in the outside-schedule settings next changes. Switch state: its state and timer are recalculated from the outside-schedule settings' sensors and their latest_occupied_time. Keep state: it keeps only its running timer. An off light is re-checked against the outside-schedule settings' sensors in every case.",
+          "settings_presets": "Optional. The Virtual Light Presets that this light can switch to. With at least one, the light gets a Settings Preset select entity that picks one of them, or the light's own settings. To make one, use Add entry and choose Virtual Light Preset."
         },
         "sections": {
           "advanced": {
@@ -905,6 +909,349 @@
           "turn_on_selection_option": "Required. Choose from the turn-on selection entities' available options. Used directly when there is no option source entity, or as the fallback when the option source entity is unavailable, unknown, or not offered by any turn-on selection entity."
         }
       },
+      "light_preset": {
+        "title": "Virtual Light Preset",
+        "description": "Choose the kind of light whose settings the preset holds. A light of either kind can use it.",
+        "data": {
+          "preset_type": "Kind of light"
+        }
+      },
+      "preset_start": {
+        "title": "Start from a light",
+        "description": "The next forms can start from the settings of an existing light, for you to change. They are copied, so a later change to the light does not change the preset. The light's name, lights, auto-on brightness, auto-on color and turn-on selection are left out.",
+        "data": {
+          "start_from_light": "Start from the settings of"
+        },
+        "data_description": {
+          "start_from_light": "Optional. Copies the light's own settings, even while it uses a preset. Leave blank to start from the defaults."
+        }
+      },
+      "preset_light": {
+        "title": "Virtual Light Preset",
+        "description": "A complete set of settings that a light can switch to. To offer it on a light, choose it under Settings presets in that light's Configure. Leave the auto-on brightness, the auto-on color or the turn-on selection blank to use the light's own.",
+        "data": {
+          "name": "Name",
+          "turn_off_timeout": "Turn-off timeout"
+        },
+        "data_description": {
+          "name": "The name of this preset's option in each light's Settings Preset select entity. Renaming the preset changes the option, so an automation that picks it needs the new name.",
+          "turn_off_timeout": "Seconds the lights stay on after the last activity, or after occupancy clears, before turning off. Must be at least the occupancy timeout of the occupancy sensor and maintain occupancy sensor (if specified). Leave blank for no timer: the lights stay on until turned off manually, by a false detection or by a schedule window end, and the effect and warn stages must be 0."
+        },
+        "sections": {
+          "sensors": {
+            "name": "Sensors & triggers",
+            "description": "The virtual sensors and helper entities that drive a light while it uses this preset. All are optional, and each mode sits next to the sensor it applies to.",
+            "data": {
+              "occupancy_sensor": "Occupancy sensor",
+              "occupancy_turn_on": "What turns the light on for occupancy",
+              "maintain_occupancy_sensor": "Maintain occupancy sensor",
+              "illuminance_sensor": "Illuminance sensor",
+              "illuminance_mode": "Illuminance mode",
+              "schedule_sensor": "Schedule sensor",
+              "schedule_mode": "Schedule mode",
+              "match_schedule_after_restart": "Match the schedule after a restart",
+              "door_sensor": "Door sensor",
+              "door_mode": "Door mode",
+              "keep_on_entities": "Keep-on entities",
+              "turn_on_triggers": "Turn-on triggers",
+              "turn_off_triggers": "Turn-off triggers"
+            },
+            "data_description": {
+              "occupancy_sensor": "Optional. A Virtual Occupancy Sensor or Virtual Combined Occupancy Sensor: turns the lights on when the room is occupied and holds them until it clears.",
+              "occupancy_turn_on": "MoLight: MoLight turns the light on. Its own system: the light's own system (Lutron, Hue) turns it on from the same sensor, and MoLight runs the rest. Its own system, then MoLight: as Its own system, and MoLight turns the light on if it is still off a second later.",
+              "maintain_occupancy_sensor": "Optional. While this sensor is occupied, the light stays on regardless of how it was turned on. This sensor never turns the light on.",
+              "illuminance_sensor": "Optional. A MoLight illuminance sensor; occupancy only turns the lights on while it reports dark.",
+              "illuminance_mode": "Control: going bright also forces the lights off. Gate only: bright only stops an off light turning on; use it when the lux sensor can see these lights, which would otherwise oscillate.",
+              "schedule_sensor": "Optional. A MoLight schedule sensor that drives or limits the lights according to its on/off state and the selected schedule mode.",
+              "schedule_mode": "Follow: the schedule window turns the lights on and off. Gate: sensors turn the lights on only inside the window, and the three gate modes differ in what the window's end does to a light that is still on: turn it off, recalculate it from current presence and illuminance, or leave it alone.",
+              "match_schedule_after_restart": "Follow mode only. A light found off inside its schedule window after a restart is turned on, and one found on outside the window is turned off, also over a manual change made before the restart; without it the light is left as found. It also applies when a light switches to this preset or an options edit reloads the light. A turn-on or turn-off made while Home Assistant is starting always stands.",
+              "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness and a gate-mode schedule window exactly like occupancy.",
+              "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
+              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness and a gate-mode schedule window exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
+            }
+          },
+          "behavior": {
+            "name": "Turn-on & turn-off behavior",
+            "description": "Optional brightness, color and transition overrides for automatic turn-ons and turn-offs, the false-detection off delay, and a turn-on selection applied before the lights come on. Manual control is unaffected, except that the selection also covers turn-ons through the virtual light (never physical ones). Leave the brightness, the color or the turn-on selection blank to use the light's own.",
+            "data": {
+              "false_detection_off_delay": "False-detection off delay",
+              "auto_on_brightness": "Auto-on brightness",
+              "auto_on_color_mode": "Auto-on color mode",
+              "auto_on_color_temp": "Auto-on color temperature",
+              "auto_on_rgb_color": "Auto-on color",
+              "turn_on_selection_entities": "Turn-on selection entities",
+              "auto_on_transition": "Auto-on transition",
+              "auto_off_transition": "Auto-off transition"
+            },
+            "data_description": {
+              "false_detection_off_delay": "When the occupancy sensor flags a false detection, any light that it turned on turns off after this short delay instead of the full timeout (never later than the timeout). Manually turned-on lights are never cut short.",
+              "auto_on_brightness": "Optional. Brightness for automatic turn-ons (occupancy, darkness, schedule). Manual turn-ons keep their own brightness; blank uses the light's own auto-on brightness.",
+              "auto_on_color_mode": "Optional. Whether automatic turn-ons apply a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set. With no color here, the light's own auto-on color is used.",
+              "auto_on_color_temp": "Optional. White color temperature (Kelvin) for automatic turn-ons, applied to lights that support it. Manual turn-ons keep their own color.",
+              "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it. Manual turn-ons keep their own color.",
+              "turn_on_selection_entities": "Optional. The select entity to set before the light turns on, such as a WLED preset, theme, mood, or mode select. When several are chosen, such as a WLED strip's preset and playlist selects, the option goes to the first that offers it. The next step picks the required fixed/fallback option from their available options, plus an optional option source entity. Blank uses the light's own turn-on selection.",
+              "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
+              "auto_off_transition": "Optional. Fade time for automatic turn-offs (the timer finishing, going bright, schedule window end) and for a turn-off trigger's off. Any other manual off is unaffected."
+            }
+          },
+          "warning": {
+            "name": "Off warning sequence",
+            "description": "Warn before an automatic turn-off: the effect stage runs first, then the warn stage, each with its own duration, brightness, color and transition. A re-trigger during either stage, such as occupancy or a manual brightness or color change, cancels the warning and keeps the lights on. A stage with duration 0 is skipped, so leave both at 0 to turn straight off.",
+            "data": {
+              "effect_duration": "Effect duration",
+              "effect_brightness": "Effect brightness",
+              "effect_color_mode": "Effect color mode",
+              "effect_color_temp": "Effect color temperature",
+              "effect_rgb_color": "Effect color",
+              "effect_transition": "Effect transition",
+              "warn_duration": "Warn duration",
+              "warn_brightness": "Warn brightness",
+              "warn_color_mode": "Warn color mode",
+              "warn_color_temp": "Warn color temperature",
+              "warn_rgb_color": "Warn color",
+              "warn_transition": "Warn transition"
+            },
+            "data_description": {
+              "effect_duration": "Show the effect stage (a dip or blink) for this many seconds before an automatic turn-off. 0 skips the stage.",
+              "effect_brightness": "Brightness during the effect stage. 0 blinks the lights fully off for a hard-to-miss flash.",
+              "effect_color_mode": "Optional. Whether the effect stage uses a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
+              "effect_color_temp": "Optional. White color temperature (Kelvin) during the effect stage, for lights that support it. Needs an effect brightness above 0; any re-trigger restores the previous color.",
+              "effect_rgb_color": "Optional. Color during the effect stage, for lights that can show it. Needs an effect brightness above 0; any re-trigger restores the previous color.",
+              "effect_transition": "Optional. Fade time into the effect brightness; must fit within the effect duration.",
+              "warn_duration": "Show the warn stage for this many seconds after the effect stage, before the lights turn off. 0 skips the stage.",
+              "warn_brightness": "Optional. Brightness during the warn stage; blank keeps the brightness the lights already had.",
+              "warn_color_mode": "Optional. Whether the warn stage uses a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
+              "warn_color_temp": "Optional. White color temperature (Kelvin) during the warn stage, for lights that support it; blank keeps the color the lights already had.",
+              "warn_rgb_color": "Optional. Color during the warn stage, e.g. red to make the warning hard to miss. Lights that can't show color just use the warn brightness; blank keeps the color the lights already had.",
+              "warn_transition": "Optional. Fade time into the warn brightness; must fit within the warn duration."
+            }
+          }
+        }
+      },
+      "preset_scheduled_light": {
+        "title": "Virtual Light Preset",
+        "description": "A complete set of settings that a light can switch to. To offer it on a light, choose it under Settings presets in that light's Configure. Leave the auto-on brightness, the auto-on color or the turn-on selection blank to use the light's own.",
+        "data": {
+          "name": "Name",
+          "schedule_sensor": "Schedule sensor",
+          "schedule_end_action": "At schedule end"
+        },
+        "data_description": {
+          "name": "The name of this preset's option in each light's Settings Preset select entity. Renaming the preset changes the option, so an automation that picks it needs the new name.",
+          "schedule_sensor": "When this schedule is off, outside-schedule settings are used. When it is on, inside-schedule settings are used.",
+          "schedule_end_action": "What the schedule's end does to a light that is still on. Turn off: it goes off and stays off until a sensor in the outside-schedule settings next changes. Switch state: its state and timer are recalculated from the outside-schedule settings' sensors and their latest_occupied_time. Keep state: it keeps only its running timer. An off light is re-checked against the outside-schedule settings' sensors in every case."
+        }
+      },
+      "preset_outside": {
+        "title": "Outside-schedule settings",
+        "description": "Configure the preset's settings used while the schedule is off.",
+        "data": {
+          "turn_off_timeout": "Turn-off timeout"
+        },
+        "data_description": {
+          "turn_off_timeout": "Seconds the lights stay on after the last activity, or after occupancy clears, before turning off. Must be at least the occupancy timeout of the occupancy sensor and maintain occupancy sensor (if specified). Leave blank for no timer: the lights stay on until turned off manually, by a false detection or by a schedule window end, and the effect and warn stages must be 0."
+        },
+        "sections": {
+          "sensors": {
+            "name": "Sensors & triggers",
+            "description": "The virtual sensors and helper entities that drive a light while it uses this preset. All are optional, and each mode sits next to the sensor it applies to.",
+            "data": {
+              "occupancy_sensor": "Occupancy sensor",
+              "occupancy_turn_on": "What turns the light on for occupancy",
+              "maintain_occupancy_sensor": "Maintain occupancy sensor",
+              "illuminance_sensor": "Illuminance sensor",
+              "illuminance_mode": "Illuminance mode",
+              "door_sensor": "Door sensor",
+              "door_mode": "Door mode",
+              "keep_on_entities": "Keep-on entities",
+              "turn_on_triggers": "Turn-on triggers",
+              "turn_off_triggers": "Turn-off triggers"
+            },
+            "data_description": {
+              "occupancy_sensor": "Optional. A Virtual Occupancy Sensor or Virtual Combined Occupancy Sensor: turns the lights on when the room is occupied and holds them until it clears.",
+              "occupancy_turn_on": "MoLight: MoLight turns the light on. Its own system: the light's own system (Lutron, Hue) turns it on from the same sensor, and MoLight runs the rest. Its own system, then MoLight: as Its own system, and MoLight turns the light on if it is still off a second later.",
+              "maintain_occupancy_sensor": "Optional. While this sensor is occupied, the light stays on regardless of how it was turned on. This sensor never turns the light on.",
+              "illuminance_sensor": "Optional. A MoLight illuminance sensor; occupancy only turns the lights on while it reports dark.",
+              "illuminance_mode": "Control: going bright also forces the lights off. Gate only: bright only stops an off light turning on; use it when the lux sensor can see these lights, which would otherwise oscillate.",
+              "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness exactly like occupancy.",
+              "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
+              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
+            }
+          },
+          "behavior": {
+            "name": "Turn-on & turn-off behavior",
+            "description": "Optional brightness, color, turn-on selection, and transition overrides for automatic turn-ons and turn-offs, plus the false-detection off delay. Leave the brightness, the color or the turn-on selection blank to use the light's own.",
+            "data": {
+              "false_detection_off_delay": "False-detection off delay",
+              "auto_on_brightness": "Auto-on brightness",
+              "auto_on_color_mode": "Auto-on color mode",
+              "auto_on_color_temp": "Auto-on color temperature",
+              "auto_on_rgb_color": "Auto-on color",
+              "turn_on_selection_entities": "Turn-on selection entities",
+              "auto_on_transition": "Auto-on transition",
+              "auto_off_transition": "Auto-off transition"
+            },
+            "data_description": {
+              "false_detection_off_delay": "When the occupancy sensor flags a false detection, any light that it turned on turns off after this short delay instead of the full timeout (never later than the timeout). Manually turned-on lights are never cut short.",
+              "auto_on_brightness": "Optional. Brightness for automatic turn-ons. Manual turn-ons keep their own brightness; blank uses the light's own auto-on brightness.",
+              "auto_on_color_mode": "Optional. Whether automatic turn-ons apply a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set. With no color here, the light's own auto-on color is used.",
+              "auto_on_color_temp": "Optional. White color temperature (Kelvin) for automatic turn-ons, applied to lights that support it.",
+              "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it.",
+              "turn_on_selection_entities": "Optional. The select entity to set before the light turns on. When several are chosen, the option goes to the first that offers it. The next step picks the fixed/fallback option and an optional option source entity. Blank uses the light's own turn-on selection.",
+              "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
+              "auto_off_transition": "Optional. Fade time for automatic turn-offs and for a turn-off trigger's off. Any other manual off is unaffected."
+            }
+          },
+          "warning": {
+            "name": "Off warning sequence",
+            "description": "Warn before an automatic turn-off: the effect stage runs first, then the warn stage, each with its own duration, brightness, color and transition. A re-trigger during either stage, such as occupancy or a manual brightness or color change, cancels the warning and keeps the lights on. A stage with duration 0 is skipped, so leave both at 0 to turn straight off.",
+            "data": {
+              "effect_duration": "Effect duration",
+              "effect_brightness": "Effect brightness",
+              "effect_color_mode": "Effect color mode",
+              "effect_color_temp": "Effect color temperature",
+              "effect_rgb_color": "Effect color",
+              "effect_transition": "Effect transition",
+              "warn_duration": "Warn duration",
+              "warn_brightness": "Warn brightness",
+              "warn_color_mode": "Warn color mode",
+              "warn_color_temp": "Warn color temperature",
+              "warn_rgb_color": "Warn color",
+              "warn_transition": "Warn transition"
+            },
+            "data_description": {
+              "effect_duration": "Show the effect stage (a dip or blink) for this many seconds before an automatic turn-off. 0 skips the stage.",
+              "effect_brightness": "Brightness during the effect stage. 0 blinks the lights fully off.",
+              "effect_color_mode": "Optional. Whether the effect stage uses a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
+              "effect_color_temp": "Optional. White color temperature (Kelvin) during the effect stage, for lights that support it. Needs an effect brightness above 0.",
+              "effect_rgb_color": "Optional. Color during the effect stage, for lights that can show it. Needs an effect brightness above 0.",
+              "effect_transition": "Optional. Fade time into the effect brightness; must fit within the effect duration.",
+              "warn_duration": "Show the warn stage for this many seconds after the effect stage, before the lights turn off. 0 skips the stage.",
+              "warn_brightness": "Optional. Brightness during the warn stage; blank keeps the brightness the lights already had.",
+              "warn_color_mode": "Optional. Whether the warn stage uses a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
+              "warn_color_temp": "Optional. White color temperature (Kelvin) during the warn stage, for lights that support it; blank keeps the color the lights already had.",
+              "warn_rgb_color": "Optional. Color during the warn stage; blank keeps the color the lights already had.",
+              "warn_transition": "Optional. Fade time into the warn brightness; must fit within the warn duration."
+            }
+          }
+        }
+      },
+      "preset_inside": {
+        "title": "Inside-schedule settings",
+        "description": "Configure the preset's settings used while the schedule is on.",
+        "data": {
+          "turn_off_timeout": "Turn-off timeout"
+        },
+        "data_description": {
+          "turn_off_timeout": "Seconds the lights stay on after the last activity, or after occupancy clears, before turning off. Must be at least the occupancy timeout of the occupancy sensor and maintain occupancy sensor (if specified). Leave blank for no timer: the lights stay on until turned off manually, by a false detection or by a schedule window end, and the effect and warn stages must be 0."
+        },
+        "sections": {
+          "sensors": {
+            "name": "Sensors & triggers",
+            "description": "The virtual sensors and helper entities that drive a light while it uses this preset. All are optional, and each mode sits next to the sensor it applies to.",
+            "data": {
+              "occupancy_sensor": "Occupancy sensor",
+              "occupancy_turn_on": "What turns the light on for occupancy",
+              "maintain_occupancy_sensor": "Maintain occupancy sensor",
+              "illuminance_sensor": "Illuminance sensor",
+              "illuminance_mode": "Illuminance mode",
+              "door_sensor": "Door sensor",
+              "door_mode": "Door mode",
+              "keep_on_entities": "Keep-on entities",
+              "turn_on_triggers": "Turn-on triggers",
+              "turn_off_triggers": "Turn-off triggers"
+            },
+            "data_description": {
+              "occupancy_sensor": "Optional. A Virtual Occupancy Sensor or Virtual Combined Occupancy Sensor: turns the lights on when the room is occupied and holds them until it clears.",
+              "occupancy_turn_on": "MoLight: MoLight turns the light on. Its own system: the light's own system (Lutron, Hue) turns it on from the same sensor, and MoLight runs the rest. Its own system, then MoLight: as Its own system, and MoLight turns the light on if it is still off a second later.",
+              "maintain_occupancy_sensor": "Optional. While this sensor is occupied, the light stays on regardless of how it was turned on. This sensor never turns the light on.",
+              "illuminance_sensor": "Optional. A MoLight illuminance sensor; occupancy only turns the lights on while it reports dark.",
+              "illuminance_mode": "Control: going bright also forces the lights off. Gate only: bright only stops an off light turning on; use it when the lux sensor can see these lights, which would otherwise oscillate.",
+              "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness exactly like occupancy.",
+              "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
+              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
+            }
+          },
+          "behavior": {
+            "name": "Turn-on & turn-off behavior",
+            "description": "Optional brightness, color, turn-on selection, and transition overrides for automatic turn-ons and turn-offs, plus the false-detection off delay. Leave the brightness, the color or the turn-on selection blank to use the light's own.",
+            "data": {
+              "false_detection_off_delay": "False-detection off delay",
+              "auto_on_brightness": "Auto-on brightness",
+              "auto_on_color_mode": "Auto-on color mode",
+              "auto_on_color_temp": "Auto-on color temperature",
+              "auto_on_rgb_color": "Auto-on color",
+              "turn_on_selection_entities": "Turn-on selection entities",
+              "auto_on_transition": "Auto-on transition",
+              "auto_off_transition": "Auto-off transition"
+            },
+            "data_description": {
+              "false_detection_off_delay": "When the occupancy sensor flags a false detection, any light that it turned on turns off after this short delay instead of the full timeout (never later than the timeout). Manually turned-on lights are never cut short.",
+              "auto_on_brightness": "Optional. Brightness for automatic turn-ons. Manual turn-ons keep their own brightness; blank uses the light's own auto-on brightness.",
+              "auto_on_color_mode": "Optional. Whether automatic turn-ons apply a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set. With no color here, the light's own auto-on color is used.",
+              "auto_on_color_temp": "Optional. White color temperature (Kelvin) for automatic turn-ons, applied to lights that support it.",
+              "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it.",
+              "turn_on_selection_entities": "Optional. The select entity to set before the light turns on. When several are chosen, the option goes to the first that offers it. The next step picks the fixed/fallback option and an optional option source entity. Blank uses the light's own turn-on selection.",
+              "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
+              "auto_off_transition": "Optional. Fade time for automatic turn-offs and for a turn-off trigger's off. Any other manual off is unaffected."
+            }
+          },
+          "warning": {
+            "name": "Off warning sequence",
+            "description": "Warn before an automatic turn-off: the effect stage runs first, then the warn stage, each with its own duration, brightness, color and transition. A re-trigger during either stage, such as occupancy or a manual brightness or color change, cancels the warning and keeps the lights on. A stage with duration 0 is skipped, so leave both at 0 to turn straight off.",
+            "data": {
+              "effect_duration": "Effect duration",
+              "effect_brightness": "Effect brightness",
+              "effect_color_mode": "Effect color mode",
+              "effect_color_temp": "Effect color temperature",
+              "effect_rgb_color": "Effect color",
+              "effect_transition": "Effect transition",
+              "warn_duration": "Warn duration",
+              "warn_brightness": "Warn brightness",
+              "warn_color_mode": "Warn color mode",
+              "warn_color_temp": "Warn color temperature",
+              "warn_rgb_color": "Warn color",
+              "warn_transition": "Warn transition"
+            },
+            "data_description": {
+              "effect_duration": "Show the effect stage (a dip or blink) for this many seconds before an automatic turn-off. 0 skips the stage.",
+              "effect_brightness": "Brightness during the effect stage. 0 blinks the lights fully off.",
+              "effect_color_mode": "Optional. Whether the effect stage uses a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
+              "effect_color_temp": "Optional. White color temperature (Kelvin) during the effect stage, for lights that support it. Needs an effect brightness above 0.",
+              "effect_rgb_color": "Optional. Color during the effect stage, for lights that can show it. Needs an effect brightness above 0.",
+              "effect_transition": "Optional. Fade time into the effect brightness; must fit within the effect duration.",
+              "warn_duration": "Show the warn stage for this many seconds after the effect stage, before the lights turn off. 0 skips the stage.",
+              "warn_brightness": "Optional. Brightness during the warn stage; blank keeps the brightness the lights already had.",
+              "warn_color_mode": "Optional. Whether the warn stage uses a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
+              "warn_color_temp": "Optional. White color temperature (Kelvin) during the warn stage, for lights that support it; blank keeps the color the lights already had.",
+              "warn_rgb_color": "Optional. Color during the warn stage; blank keeps the color the lights already had.",
+              "warn_transition": "Optional. Fade time into the warn brightness; must fit within the warn duration."
+            }
+          },
+          "standby": {
+            "name": "Standby",
+            "description": "Stay at a low brightness instead of turning off while these inside-schedule settings are active: on at standby when the schedule starts, up to the auto-on brightness for occupancy or the door, and back to standby when the timer finishes. A manual off turns standby off until the next schedule boundary. For no standby, leave the brightness blank and set the Standby color mode field to None.",
+            "data": {
+              "standby_brightness": "Standby brightness",
+              "standby_color_mode": "Standby color mode",
+              "standby_color_temp": "Standby color temperature",
+              "standby_rgb_color": "Standby color"
+            },
+            "data_description": {
+              "standby_brightness": "Optional. Setting it turns standby on. Set the auto-on brightness above it, here or on the light: without one, occupancy and the door hold the light without raising it. Illuminance in Control mode keeps standby off while it is bright; in Gate only mode it just blocks the raise to the auto-on brightness.",
+              "standby_color_mode": "Optional. Whether standby applies a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
+              "standby_color_temp": "Optional. White color temperature (Kelvin) at standby, applied to lights that support it. Needs a standby brightness.",
+              "standby_rgb_color": "Optional. Color at standby, applied to lights that can show it. Needs a standby brightness."
+            }
+          }
+        }
+      },
       "remote": {
         "title": "Virtual Remote",
         "description": "Drive lights with any remote whose buttons appear as event entities (an IKEA Bilresa, a Hue dimmer, a Lutron Caséta Pico from Home Assistant 2026.11 with single clicks only, or through the lutron-caseta-events integration on any version with double clicks too). Bind single or double clicks to actions; which clicks a button supports is read from the button itself. Clicks count as manual control on a virtual light: never gated, and they cancel a running off warning sequence.",
@@ -1117,7 +1464,10 @@
       "keep_on_entity_own": "A light cannot be kept on by itself, its own Auto-off switch, one of its lights, or a light or any group that includes it or shares one of its lights: each is on whenever this light is, so it would never turn off. Remove them from the keep-on entities.",
       "keep_on_entity_never_on": "A keep-on entity holds only while its state is on. A media player, person, climate or other entity whose state is never on would never hold; use an on/off entity such as a switch, input boolean or binary sensor, or wrap it in a template binary sensor.",
       "turn_on_trigger_invalid": "Home Assistant rejects turn-on trigger {position}: {reason}. Correct it in the trigger editor, or remove it.",
-      "turn_off_trigger_invalid": "Home Assistant rejects turn-off trigger {position}: {reason}. Correct it in the trigger editor, or remove it."
+      "turn_off_trigger_invalid": "Home Assistant rejects turn-off trigger {position}: {reason}. Correct it in the trigger editor, or remove it.",
+      "preset_name_taken": "Another Virtual Light Preset already has this name; capital letters make no difference. Choose a different one.",
+      "preset_name_reserved": "This name is taken by the option for a light's own settings. Choose a different one.",
+      "preset_keep_on_entity_own": "The settings preset {preset} has a keep-on entity that is on whenever this light is: the light itself, its own Auto-off switch, one of its lights, or a light or any group that includes it or shares one of its lights. With that preset the light would never turn off. Change the preset's keep-on entities in its Configure, or leave the preset out here."
     },
     "abort": {
       "no_candidates": "No new entities were found. Everything eligible is already wrapped by a virtual entity (or is disabled).",
@@ -1156,7 +1506,14 @@
         "combined_schedule": "Virtual Combined Schedule Sensor",
         "light": "Virtual Light",
         "scheduled_light": "Virtual Scheduled Light",
+        "light_preset": "Virtual Light Preset",
         "remote": "Virtual Remote"
+      }
+    },
+    "preset_type": {
+      "options": {
+        "light": "Virtual Light",
+        "scheduled_light": "Virtual Scheduled Light"
       }
     },
     "schedule_definition": {
@@ -1242,12 +1599,20 @@
           "name": "Name",
           "lights": "Lights to control",
           "schedule_sensor": "Schedule sensor",
-          "schedule_end_action": "At schedule end"
+          "schedule_end_action": "At schedule end",
+          "settings_presets": "Settings presets"
         },
         "data_description": {
           "lights": "The real lights this virtual light controls as one.",
           "schedule_sensor": "When this schedule is off, outside-schedule settings are used. When it is on, inside-schedule settings are used.",
-          "schedule_end_action": "What the schedule's end does to a light that is still on. Turn off: it goes off and stays off until a sensor in the outside-schedule settings next changes. Switch state: its state and timer are recalculated from the outside-schedule settings' sensors and their latest_occupied_time. Keep state: it keeps only its running timer. An off light is re-checked against the outside-schedule settings' sensors in every case."
+          "schedule_end_action": "What the schedule's end does to a light that is still on. Turn off: it goes off and stays off until a sensor in the outside-schedule settings next changes. Switch state: its state and timer are recalculated from the outside-schedule settings' sensors and their latest_occupied_time. Keep state: it keeps only its running timer. An off light is re-checked against the outside-schedule settings' sensors in every case.",
+          "settings_presets": "Optional. The Virtual Light Presets that this light can switch to. With at least one, the light gets a Settings Preset select entity that picks one of them, or the light's own settings. To make one, use Add entry and choose Virtual Light Preset."
+        },
+        "sections": {
+          "preset_in_use": {
+            "name": "Uses the settings preset {chosen_preset}",
+            "description": "This form edits the light's own settings, which are used again once its Settings Preset select entity is set to Own settings. To change the settings in use now, open the preset's own Configure."
+          }
         }
       },
       "scheduled_light_outside": {
@@ -1611,13 +1976,19 @@
         "data": {
           "name": "Name",
           "lights": "Lights to control",
-          "turn_off_timeout": "Turn-off timeout"
+          "turn_off_timeout": "Turn-off timeout",
+          "settings_presets": "Settings presets"
         },
         "data_description": {
           "lights": "The real lights this virtual light turns on and off as one.",
-          "turn_off_timeout": "Seconds the lights stay on after the last activity, or after occupancy clears, before turning off. Must be at least the occupancy timeout of the occupancy sensor and maintain occupancy sensor (if specified). Leave blank for no timer: the lights stay on until turned off manually, by a false detection or by a schedule window end, and the effect and warn stages must be 0."
+          "turn_off_timeout": "Seconds the lights stay on after the last activity, or after occupancy clears, before turning off. Must be at least the occupancy timeout of the occupancy sensor and maintain occupancy sensor (if specified). Leave blank for no timer: the lights stay on until turned off manually, by a false detection or by a schedule window end, and the effect and warn stages must be 0.",
+          "settings_presets": "Optional. The Virtual Light Presets that this light can switch to. With at least one, the light gets a Settings Preset select entity that picks one of them, or the light's own settings. To make one, use Add entry and choose Virtual Light Preset."
         },
         "sections": {
+          "preset_in_use": {
+            "name": "Uses the settings preset {chosen_preset}",
+            "description": "This form edits the light's own settings, which are used again once its Settings Preset select entity is set to Own settings. To change the settings in use now, open the preset's own Configure."
+          },
           "sensors": {
             "name": "Sensors & triggers",
             "description": "The virtual sensors and helper entities that drive this light. All are optional, and each mode sits next to the sensor it applies to.",
@@ -1720,6 +2091,332 @@
         "data_description": {
           "turn_on_selection_source_entity": "Optional. At each turn-on, copy the current state of this input_select or a different select into the first turn-on selection entity that offers it. A turn-on selection entity cannot be the option source. If the entities offer options now, they must have at least one in common. Changes while the light is already on are not applied.",
           "turn_on_selection_option": "Required. Choose from the turn-on selection entities' available options. Used directly when there is no option source entity, or as the fallback when the option source entity is unavailable, unknown, or not offered by any turn-on selection entity."
+        }
+      },
+      "preset_light": {
+        "title": "Virtual Light Preset",
+        "description": "A complete set of settings that a light can switch to. To offer it on a light, choose it under Settings presets in that light's Configure. Leave the auto-on brightness, the auto-on color or the turn-on selection blank to use the light's own.",
+        "data": {
+          "name": "Name",
+          "turn_off_timeout": "Turn-off timeout"
+        },
+        "data_description": {
+          "name": "The name of this preset's option in each light's Settings Preset select entity. Renaming the preset changes the option, so an automation that picks it needs the new name.",
+          "turn_off_timeout": "Seconds the lights stay on after the last activity, or after occupancy clears, before turning off. Must be at least the occupancy timeout of the occupancy sensor and maintain occupancy sensor (if specified). Leave blank for no timer: the lights stay on until turned off manually, by a false detection or by a schedule window end, and the effect and warn stages must be 0."
+        },
+        "sections": {
+          "sensors": {
+            "name": "Sensors & triggers",
+            "description": "The virtual sensors and helper entities that drive a light while it uses this preset. All are optional, and each mode sits next to the sensor it applies to.",
+            "data": {
+              "occupancy_sensor": "Occupancy sensor",
+              "occupancy_turn_on": "What turns the light on for occupancy",
+              "maintain_occupancy_sensor": "Maintain occupancy sensor",
+              "illuminance_sensor": "Illuminance sensor",
+              "illuminance_mode": "Illuminance mode",
+              "schedule_sensor": "Schedule sensor",
+              "schedule_mode": "Schedule mode",
+              "match_schedule_after_restart": "Match the schedule after a restart",
+              "door_sensor": "Door sensor",
+              "door_mode": "Door mode",
+              "keep_on_entities": "Keep-on entities",
+              "turn_on_triggers": "Turn-on triggers",
+              "turn_off_triggers": "Turn-off triggers"
+            },
+            "data_description": {
+              "occupancy_sensor": "Optional. A Virtual Occupancy Sensor or Virtual Combined Occupancy Sensor: turns the lights on when the room is occupied and holds them until it clears.",
+              "occupancy_turn_on": "MoLight: MoLight turns the light on. Its own system: the light's own system (Lutron, Hue) turns it on from the same sensor, and MoLight runs the rest. Its own system, then MoLight: as Its own system, and MoLight turns the light on if it is still off a second later.",
+              "maintain_occupancy_sensor": "Optional. While this sensor is occupied, the light stays on regardless of how it was turned on. This sensor never turns the light on.",
+              "illuminance_sensor": "Optional. A MoLight illuminance sensor; occupancy only turns the lights on while it reports dark.",
+              "illuminance_mode": "Control: going bright also forces the lights off. Gate only: bright only stops an off light turning on; use it when the lux sensor can see these lights, which would otherwise oscillate.",
+              "schedule_sensor": "Optional. A MoLight schedule sensor that drives or limits the lights according to its on/off state and the selected schedule mode.",
+              "schedule_mode": "Follow: the schedule window turns the lights on and off. Gate: sensors turn the lights on only inside the window, and the three gate modes differ in what the window's end does to a light that is still on: turn it off, recalculate it from current presence and illuminance, or leave it alone.",
+              "match_schedule_after_restart": "Follow mode only. A light found off inside its schedule window after a restart is turned on, and one found on outside the window is turned off, also over a manual change made before the restart; without it the light is left as found. It also applies when a light switches to this preset or an options edit reloads the light. A turn-on or turn-off made while Home Assistant is starting always stands.",
+              "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness and a gate-mode schedule window exactly like occupancy.",
+              "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
+              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness and a gate-mode schedule window exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
+            }
+          },
+          "behavior": {
+            "name": "Turn-on & turn-off behavior",
+            "description": "Optional brightness, color and transition overrides for automatic turn-ons and turn-offs, the false-detection off delay, and a turn-on selection applied before the lights come on. Manual control is unaffected, except that the selection also covers turn-ons through the virtual light (never physical ones). Leave the brightness, the color or the turn-on selection blank to use the light's own.",
+            "data": {
+              "false_detection_off_delay": "False-detection off delay",
+              "auto_on_brightness": "Auto-on brightness",
+              "auto_on_color_mode": "Auto-on color mode",
+              "auto_on_color_temp": "Auto-on color temperature",
+              "auto_on_rgb_color": "Auto-on color",
+              "turn_on_selection_entities": "Turn-on selection entities",
+              "auto_on_transition": "Auto-on transition",
+              "auto_off_transition": "Auto-off transition"
+            },
+            "data_description": {
+              "false_detection_off_delay": "When the occupancy sensor flags a false detection, any light that it turned on turns off after this short delay instead of the full timeout (never later than the timeout). Manually turned-on lights are never cut short.",
+              "auto_on_brightness": "Optional. Brightness for automatic turn-ons (occupancy, darkness, schedule). Manual turn-ons keep their own brightness; blank uses the light's own auto-on brightness.",
+              "auto_on_color_mode": "Optional. Whether automatic turn-ons apply a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set. With no color here, the light's own auto-on color is used.",
+              "auto_on_color_temp": "Optional. White color temperature (Kelvin) for automatic turn-ons, applied to lights that support it. Manual turn-ons keep their own color.",
+              "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it. Manual turn-ons keep their own color.",
+              "turn_on_selection_entities": "Optional. The select entity to set before the light turns on, such as a WLED preset, theme, mood, or mode select. When several are chosen, such as a WLED strip's preset and playlist selects, the option goes to the first that offers it. The next step picks the required fixed/fallback option from their available options, plus an optional option source entity. Blank uses the light's own turn-on selection.",
+              "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
+              "auto_off_transition": "Optional. Fade time for automatic turn-offs (the timer finishing, going bright, schedule window end) and for a turn-off trigger's off. Any other manual off is unaffected."
+            }
+          },
+          "warning": {
+            "name": "Off warning sequence",
+            "description": "Warn before an automatic turn-off: the effect stage runs first, then the warn stage, each with its own duration, brightness, color and transition. A re-trigger during either stage, such as occupancy or a manual brightness or color change, cancels the warning and keeps the lights on. A stage with duration 0 is skipped, so leave both at 0 to turn straight off.",
+            "data": {
+              "effect_duration": "Effect duration",
+              "effect_brightness": "Effect brightness",
+              "effect_color_mode": "Effect color mode",
+              "effect_color_temp": "Effect color temperature",
+              "effect_rgb_color": "Effect color",
+              "effect_transition": "Effect transition",
+              "warn_duration": "Warn duration",
+              "warn_brightness": "Warn brightness",
+              "warn_color_mode": "Warn color mode",
+              "warn_color_temp": "Warn color temperature",
+              "warn_rgb_color": "Warn color",
+              "warn_transition": "Warn transition"
+            },
+            "data_description": {
+              "effect_duration": "Show the effect stage (a dip or blink) for this many seconds before an automatic turn-off. 0 skips the stage.",
+              "effect_brightness": "Brightness during the effect stage. 0 blinks the lights fully off for a hard-to-miss flash.",
+              "effect_color_mode": "Optional. Whether the effect stage uses a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
+              "effect_color_temp": "Optional. White color temperature (Kelvin) during the effect stage, for lights that support it. Needs an effect brightness above 0; any re-trigger restores the previous color.",
+              "effect_rgb_color": "Optional. Color during the effect stage, for lights that can show it. Needs an effect brightness above 0; any re-trigger restores the previous color.",
+              "effect_transition": "Optional. Fade time into the effect brightness; must fit within the effect duration.",
+              "warn_duration": "Show the warn stage for this many seconds after the effect stage, before the lights turn off. 0 skips the stage.",
+              "warn_brightness": "Optional. Brightness during the warn stage; blank keeps the brightness the lights already had.",
+              "warn_color_mode": "Optional. Whether the warn stage uses a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
+              "warn_color_temp": "Optional. White color temperature (Kelvin) during the warn stage, for lights that support it; blank keeps the color the lights already had.",
+              "warn_rgb_color": "Optional. Color during the warn stage, e.g. red to make the warning hard to miss. Lights that can't show color just use the warn brightness; blank keeps the color the lights already had.",
+              "warn_transition": "Optional. Fade time into the warn brightness; must fit within the warn duration."
+            }
+          }
+        }
+      },
+      "preset_scheduled_light": {
+        "title": "Virtual Light Preset",
+        "description": "A complete set of settings that a light can switch to. To offer it on a light, choose it under Settings presets in that light's Configure. Leave the auto-on brightness, the auto-on color or the turn-on selection blank to use the light's own.",
+        "data": {
+          "name": "Name",
+          "schedule_sensor": "Schedule sensor",
+          "schedule_end_action": "At schedule end"
+        },
+        "data_description": {
+          "name": "The name of this preset's option in each light's Settings Preset select entity. Renaming the preset changes the option, so an automation that picks it needs the new name.",
+          "schedule_sensor": "When this schedule is off, outside-schedule settings are used. When it is on, inside-schedule settings are used.",
+          "schedule_end_action": "What the schedule's end does to a light that is still on. Turn off: it goes off and stays off until a sensor in the outside-schedule settings next changes. Switch state: its state and timer are recalculated from the outside-schedule settings' sensors and their latest_occupied_time. Keep state: it keeps only its running timer. An off light is re-checked against the outside-schedule settings' sensors in every case."
+        }
+      },
+      "preset_outside": {
+        "title": "Outside-schedule settings",
+        "description": "Configure the preset's settings used while the schedule is off.",
+        "data": {
+          "turn_off_timeout": "Turn-off timeout"
+        },
+        "data_description": {
+          "turn_off_timeout": "Seconds the lights stay on after the last activity, or after occupancy clears, before turning off. Must be at least the occupancy timeout of the occupancy sensor and maintain occupancy sensor (if specified). Leave blank for no timer: the lights stay on until turned off manually, by a false detection or by a schedule window end, and the effect and warn stages must be 0."
+        },
+        "sections": {
+          "sensors": {
+            "name": "Sensors & triggers",
+            "description": "The virtual sensors and helper entities that drive a light while it uses this preset. All are optional, and each mode sits next to the sensor it applies to.",
+            "data": {
+              "occupancy_sensor": "Occupancy sensor",
+              "occupancy_turn_on": "What turns the light on for occupancy",
+              "maintain_occupancy_sensor": "Maintain occupancy sensor",
+              "illuminance_sensor": "Illuminance sensor",
+              "illuminance_mode": "Illuminance mode",
+              "door_sensor": "Door sensor",
+              "door_mode": "Door mode",
+              "keep_on_entities": "Keep-on entities",
+              "turn_on_triggers": "Turn-on triggers",
+              "turn_off_triggers": "Turn-off triggers"
+            },
+            "data_description": {
+              "occupancy_sensor": "Optional. A Virtual Occupancy Sensor or Virtual Combined Occupancy Sensor: turns the lights on when the room is occupied and holds them until it clears.",
+              "occupancy_turn_on": "MoLight: MoLight turns the light on. Its own system: the light's own system (Lutron, Hue) turns it on from the same sensor, and MoLight runs the rest. Its own system, then MoLight: as Its own system, and MoLight turns the light on if it is still off a second later.",
+              "maintain_occupancy_sensor": "Optional. While this sensor is occupied, the light stays on regardless of how it was turned on. This sensor never turns the light on.",
+              "illuminance_sensor": "Optional. A MoLight illuminance sensor; occupancy only turns the lights on while it reports dark.",
+              "illuminance_mode": "Control: going bright also forces the lights off. Gate only: bright only stops an off light turning on; use it when the lux sensor can see these lights, which would otherwise oscillate.",
+              "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness exactly like occupancy.",
+              "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
+              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
+            }
+          },
+          "behavior": {
+            "name": "Turn-on & turn-off behavior",
+            "description": "Optional brightness, color, turn-on selection, and transition overrides for automatic turn-ons and turn-offs, plus the false-detection off delay. Leave the brightness, the color or the turn-on selection blank to use the light's own.",
+            "data": {
+              "false_detection_off_delay": "False-detection off delay",
+              "auto_on_brightness": "Auto-on brightness",
+              "auto_on_color_mode": "Auto-on color mode",
+              "auto_on_color_temp": "Auto-on color temperature",
+              "auto_on_rgb_color": "Auto-on color",
+              "turn_on_selection_entities": "Turn-on selection entities",
+              "auto_on_transition": "Auto-on transition",
+              "auto_off_transition": "Auto-off transition"
+            },
+            "data_description": {
+              "false_detection_off_delay": "When the occupancy sensor flags a false detection, any light that it turned on turns off after this short delay instead of the full timeout (never later than the timeout). Manually turned-on lights are never cut short.",
+              "auto_on_brightness": "Optional. Brightness for automatic turn-ons. Manual turn-ons keep their own brightness; blank uses the light's own auto-on brightness.",
+              "auto_on_color_mode": "Optional. Whether automatic turn-ons apply a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set. With no color here, the light's own auto-on color is used.",
+              "auto_on_color_temp": "Optional. White color temperature (Kelvin) for automatic turn-ons, applied to lights that support it.",
+              "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it.",
+              "turn_on_selection_entities": "Optional. The select entity to set before the light turns on. When several are chosen, the option goes to the first that offers it. The next step picks the fixed/fallback option and an optional option source entity. Blank uses the light's own turn-on selection.",
+              "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
+              "auto_off_transition": "Optional. Fade time for automatic turn-offs and for a turn-off trigger's off. Any other manual off is unaffected."
+            }
+          },
+          "warning": {
+            "name": "Off warning sequence",
+            "description": "Warn before an automatic turn-off: the effect stage runs first, then the warn stage, each with its own duration, brightness, color and transition. A re-trigger during either stage, such as occupancy or a manual brightness or color change, cancels the warning and keeps the lights on. A stage with duration 0 is skipped, so leave both at 0 to turn straight off.",
+            "data": {
+              "effect_duration": "Effect duration",
+              "effect_brightness": "Effect brightness",
+              "effect_color_mode": "Effect color mode",
+              "effect_color_temp": "Effect color temperature",
+              "effect_rgb_color": "Effect color",
+              "effect_transition": "Effect transition",
+              "warn_duration": "Warn duration",
+              "warn_brightness": "Warn brightness",
+              "warn_color_mode": "Warn color mode",
+              "warn_color_temp": "Warn color temperature",
+              "warn_rgb_color": "Warn color",
+              "warn_transition": "Warn transition"
+            },
+            "data_description": {
+              "effect_duration": "Show the effect stage (a dip or blink) for this many seconds before an automatic turn-off. 0 skips the stage.",
+              "effect_brightness": "Brightness during the effect stage. 0 blinks the lights fully off.",
+              "effect_color_mode": "Optional. Whether the effect stage uses a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
+              "effect_color_temp": "Optional. White color temperature (Kelvin) during the effect stage, for lights that support it. Needs an effect brightness above 0.",
+              "effect_rgb_color": "Optional. Color during the effect stage, for lights that can show it. Needs an effect brightness above 0.",
+              "effect_transition": "Optional. Fade time into the effect brightness; must fit within the effect duration.",
+              "warn_duration": "Show the warn stage for this many seconds after the effect stage, before the lights turn off. 0 skips the stage.",
+              "warn_brightness": "Optional. Brightness during the warn stage; blank keeps the brightness the lights already had.",
+              "warn_color_mode": "Optional. Whether the warn stage uses a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
+              "warn_color_temp": "Optional. White color temperature (Kelvin) during the warn stage, for lights that support it; blank keeps the color the lights already had.",
+              "warn_rgb_color": "Optional. Color during the warn stage; blank keeps the color the lights already had.",
+              "warn_transition": "Optional. Fade time into the warn brightness; must fit within the warn duration."
+            }
+          }
+        }
+      },
+      "preset_inside": {
+        "title": "Inside-schedule settings",
+        "description": "Configure the preset's settings used while the schedule is on.",
+        "data": {
+          "turn_off_timeout": "Turn-off timeout"
+        },
+        "data_description": {
+          "turn_off_timeout": "Seconds the lights stay on after the last activity, or after occupancy clears, before turning off. Must be at least the occupancy timeout of the occupancy sensor and maintain occupancy sensor (if specified). Leave blank for no timer: the lights stay on until turned off manually, by a false detection or by a schedule window end, and the effect and warn stages must be 0."
+        },
+        "sections": {
+          "sensors": {
+            "name": "Sensors & triggers",
+            "description": "The virtual sensors and helper entities that drive a light while it uses this preset. All are optional, and each mode sits next to the sensor it applies to.",
+            "data": {
+              "occupancy_sensor": "Occupancy sensor",
+              "occupancy_turn_on": "What turns the light on for occupancy",
+              "maintain_occupancy_sensor": "Maintain occupancy sensor",
+              "illuminance_sensor": "Illuminance sensor",
+              "illuminance_mode": "Illuminance mode",
+              "door_sensor": "Door sensor",
+              "door_mode": "Door mode",
+              "keep_on_entities": "Keep-on entities",
+              "turn_on_triggers": "Turn-on triggers",
+              "turn_off_triggers": "Turn-off triggers"
+            },
+            "data_description": {
+              "occupancy_sensor": "Optional. A Virtual Occupancy Sensor or Virtual Combined Occupancy Sensor: turns the lights on when the room is occupied and holds them until it clears.",
+              "occupancy_turn_on": "MoLight: MoLight turns the light on. Its own system: the light's own system (Lutron, Hue) turns it on from the same sensor, and MoLight runs the rest. Its own system, then MoLight: as Its own system, and MoLight turns the light on if it is still off a second later.",
+              "maintain_occupancy_sensor": "Optional. While this sensor is occupied, the light stays on regardless of how it was turned on. This sensor never turns the light on.",
+              "illuminance_sensor": "Optional. A MoLight illuminance sensor; occupancy only turns the lights on while it reports dark.",
+              "illuminance_mode": "Control: going bright also forces the lights off. Gate only: bright only stops an off light turning on; use it when the lux sensor can see these lights, which would otherwise oscillate.",
+              "door_sensor": "Optional. A door/contact binary sensor or a cover with device class door, garage or gate; opening it turns the lights on, gated by darkness exactly like occupancy.",
+              "door_mode": "On open: opening turns the lights on with the turn-off timer; the door is otherwise ignored. Open & close: the lights stay on while the door is open and start the turn-off timer when it closes, unless occupancy still holds them.",
+              "keep_on_entities": "Optional. While any of these is on (guest mode, movie night), every automatic turn-off is suspended. Turn-ons and manual control still work. Only an entity that reads on can hold, so a media player or a person needs a template binary sensor around it.",
+              "turn_on_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, the lights turn on with the turn-off timer, gated by darkness exactly like the door opening in On open mode. It does not hold the lights on.",
+              "turn_off_triggers": "Optional. Home Assistant triggers, as in an automation. When one fires, a light that is on turns off as a manual turn-off does, over the auto-off transition: an auto-off hold does not stop it, and nothing keeps the light off afterwards."
+            }
+          },
+          "behavior": {
+            "name": "Turn-on & turn-off behavior",
+            "description": "Optional brightness, color, turn-on selection, and transition overrides for automatic turn-ons and turn-offs, plus the false-detection off delay. Leave the brightness, the color or the turn-on selection blank to use the light's own.",
+            "data": {
+              "false_detection_off_delay": "False-detection off delay",
+              "auto_on_brightness": "Auto-on brightness",
+              "auto_on_color_mode": "Auto-on color mode",
+              "auto_on_color_temp": "Auto-on color temperature",
+              "auto_on_rgb_color": "Auto-on color",
+              "turn_on_selection_entities": "Turn-on selection entities",
+              "auto_on_transition": "Auto-on transition",
+              "auto_off_transition": "Auto-off transition"
+            },
+            "data_description": {
+              "false_detection_off_delay": "When the occupancy sensor flags a false detection, any light that it turned on turns off after this short delay instead of the full timeout (never later than the timeout). Manually turned-on lights are never cut short.",
+              "auto_on_brightness": "Optional. Brightness for automatic turn-ons. Manual turn-ons keep their own brightness; blank uses the light's own auto-on brightness.",
+              "auto_on_color_mode": "Optional. Whether automatic turn-ons apply a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set. With no color here, the light's own auto-on color is used.",
+              "auto_on_color_temp": "Optional. White color temperature (Kelvin) for automatic turn-ons, applied to lights that support it.",
+              "auto_on_rgb_color": "Optional. Color for automatic turn-ons, applied to lights that can show it.",
+              "turn_on_selection_entities": "Optional. The select entity to set before the light turns on. When several are chosen, the option goes to the first that offers it. The next step picks the fixed/fallback option and an optional option source entity. Blank uses the light's own turn-on selection.",
+              "auto_on_transition": "Optional. Fade time for automatic turn-ons. Manual turn-ons are unaffected; blank or 0 sends no transition.",
+              "auto_off_transition": "Optional. Fade time for automatic turn-offs and for a turn-off trigger's off. Any other manual off is unaffected."
+            }
+          },
+          "warning": {
+            "name": "Off warning sequence",
+            "description": "Warn before an automatic turn-off: the effect stage runs first, then the warn stage, each with its own duration, brightness, color and transition. A re-trigger during either stage, such as occupancy or a manual brightness or color change, cancels the warning and keeps the lights on. A stage with duration 0 is skipped, so leave both at 0 to turn straight off.",
+            "data": {
+              "effect_duration": "Effect duration",
+              "effect_brightness": "Effect brightness",
+              "effect_color_mode": "Effect color mode",
+              "effect_color_temp": "Effect color temperature",
+              "effect_rgb_color": "Effect color",
+              "effect_transition": "Effect transition",
+              "warn_duration": "Warn duration",
+              "warn_brightness": "Warn brightness",
+              "warn_color_mode": "Warn color mode",
+              "warn_color_temp": "Warn color temperature",
+              "warn_rgb_color": "Warn color",
+              "warn_transition": "Warn transition"
+            },
+            "data_description": {
+              "effect_duration": "Show the effect stage (a dip or blink) for this many seconds before an automatic turn-off. 0 skips the stage.",
+              "effect_brightness": "Brightness during the effect stage. 0 blinks the lights fully off.",
+              "effect_color_mode": "Optional. Whether the effect stage uses a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
+              "effect_color_temp": "Optional. White color temperature (Kelvin) during the effect stage, for lights that support it. Needs an effect brightness above 0.",
+              "effect_rgb_color": "Optional. Color during the effect stage, for lights that can show it. Needs an effect brightness above 0.",
+              "effect_transition": "Optional. Fade time into the effect brightness; must fit within the effect duration.",
+              "warn_duration": "Show the warn stage for this many seconds after the effect stage, before the lights turn off. 0 skips the stage.",
+              "warn_brightness": "Optional. Brightness during the warn stage; blank keeps the brightness the lights already had.",
+              "warn_color_mode": "Optional. Whether the warn stage uses a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
+              "warn_color_temp": "Optional. White color temperature (Kelvin) during the warn stage, for lights that support it; blank keeps the color the lights already had.",
+              "warn_rgb_color": "Optional. Color during the warn stage; blank keeps the color the lights already had.",
+              "warn_transition": "Optional. Fade time into the warn brightness; must fit within the warn duration."
+            }
+          },
+          "standby": {
+            "name": "Standby",
+            "description": "Stay at a low brightness instead of turning off while these inside-schedule settings are active: on at standby when the schedule starts, up to the auto-on brightness for occupancy or the door, and back to standby when the timer finishes. A manual off turns standby off until the next schedule boundary. For no standby, leave the brightness blank and set the Standby color mode field to None.",
+            "data": {
+              "standby_brightness": "Standby brightness",
+              "standby_color_mode": "Standby color mode",
+              "standby_color_temp": "Standby color temperature",
+              "standby_rgb_color": "Standby color"
+            },
+            "data_description": {
+              "standby_brightness": "Optional. Setting it turns standby on. Set the auto-on brightness above it, here or on the light: without one, occupancy and the door hold the light without raising it. Illuminance in Control mode keeps standby off while it is bright; in Gate only mode it just blocks the raise to the auto-on brightness.",
+              "standby_color_mode": "Optional. Whether standby applies a white color temperature or a color; only the selected field is used. Choose None to clear a color that is already set.",
+              "standby_color_temp": "Optional. White color temperature (Kelvin) at standby, applied to lights that support it. Needs a standby brightness.",
+              "standby_rgb_color": "Optional. Color at standby, applied to lights that can show it. Needs a standby brightness."
+            }
+          }
         }
       },
       "confirm_wrapped_lights": {
@@ -1874,7 +2571,7 @@
       "lights_required": "At least one light is required.",
       "turn_off_timeout_too_short": "The turn-off timeout must be at least the occupancy timeout of the selected occupancy and maintain occupancy sensors.",
       "turn_off_timeout_blank_warning": "A blank turn-off timeout runs no timer, so there is no automatic turn-off for the effect and warn stages to warn of. Set both stage durations to 0, or set a turn-off timeout.",
-      "occupancy_timeout_too_long": "This occupancy timeout exceeds the turn-off timeout of a virtual light that references this sensor.",
+      "occupancy_timeout_too_long": "This occupancy timeout exceeds the turn-off timeout of a virtual light or Virtual Light Preset that references this sensor.",
       "window_incomplete": "Incomplete window: both the start and the end need a time and/or a sun event.",
       "window_required": "A window is required: give both the start and the end a time and/or a sun event.",
       "offset_requires_sun": "A sun offset only shifts a sun event: choose a sun event for that edge, or set its offset to 0.",
@@ -1915,7 +2612,12 @@
       "keep_on_entity_never_on": "A keep-on entity holds only while its state is on. A media player, person, climate or other entity whose state is never on would never hold; use an on/off entity such as a switch, input boolean or binary sensor, or wrap it in a template binary sensor.",
       "turn_on_trigger_invalid": "Home Assistant rejects turn-on trigger {position}: {reason}. Correct it in the trigger editor, or remove it.",
       "turn_off_trigger_invalid": "Home Assistant rejects turn-off trigger {position}: {reason}. Correct it in the trigger editor, or remove it.",
-      "combined_occupancy_timeout_too_long": "The longest occupancy timeout among these sensors exceeds the turn-off timeout of a virtual light that references this combined sensor. Raise that light's turn-off timeout first, or choose sensors with shorter occupancy timeouts."
+      "combined_occupancy_timeout_too_long": "The longest occupancy timeout among these sensors exceeds the turn-off timeout of a virtual light or Virtual Light Preset that references this combined sensor. Raise that turn-off timeout first, or choose sensors with shorter occupancy timeouts.",
+      "preset_name_taken": "Another Virtual Light Preset already has this name; capital letters make no difference. Choose a different one.",
+      "preset_name_reserved": "This name is taken by the option for a light's own settings. Choose a different one.",
+      "preset_keep_on_entity_own": "The settings preset {preset} has a keep-on entity that is on whenever this light is: the light itself, its own Auto-off switch, one of its lights, or a light or any group that includes it or shares one of its lights. With that preset the light would never turn off. Change the preset's keep-on entities in its Configure, or leave the preset out here.",
+      "keep_on_entity_light": "{light} offers this preset, and one of these keep-on entities is on whenever that light is: the light itself, its own Auto-off switch, one of its lights, or a light or any group that includes it or shares one of its lights. It would never turn off. Remove that entity from the keep-on entities, or take the preset off {light} first.",
+      "reference_removed": "A sensor, schedule or light chosen here was deleted while this form was open. Clear it or choose another."
     },
     "abort": {
       "light_member_cycle": "Another virtual light was changed to include this one while this form was open, so the chosen members would include the light itself. Open Configure again.",

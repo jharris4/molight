@@ -113,14 +113,20 @@ _LOOK_GROUPS = (
         CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
     ),
 )
+LOOK_KEYS = frozenset(key for group in _LOOK_GROUPS for key in group)
 _SETTINGS_SETS = (CONF_OUTSIDE_SCHEDULE_SETTINGS, CONF_INSIDE_SCHEDULE_SETTINGS)
 
 
 def offered_presets(hass: HomeAssistant, entry: ConfigEntry) -> list[ConfigEntry]:
     """Return the presets that a light offers, without any that no longer exist."""
+    return existing_presets(hass, entry_settings(entry))
+
+
+def existing_presets(hass: HomeAssistant, cfg: Mapping[str, Any]) -> list[ConfigEntry]:
+    """Return the presets that a light's settings offer and that exist."""
     presets = (
         hass.config_entries.async_get_entry(entry_id)
-        for entry_id in entry_settings(entry).get(CONF_SETTINGS_PRESETS) or ()
+        for entry_id in cfg.get(CONF_SETTINGS_PRESETS) or ()
     )
     return [
         preset
