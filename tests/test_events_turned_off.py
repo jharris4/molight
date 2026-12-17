@@ -8,6 +8,8 @@ turned_off with standby set.
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from homeassistant.core import State
 from pytest_homeassistant_custom_component.common import (
@@ -42,6 +44,7 @@ from custom_components.molight.const import (
     SCHEDULE_MODE_GATE_TURN_OFF,
 )
 from tests.conftest import (
+    finish_startup,
     make_light_entry,
     make_scheduled_light_entry,
     restart_entries,
@@ -49,6 +52,7 @@ from tests.conftest import (
     setup_entries,
 )
 from tests.events import record_events, tick
+from tests.real_entities import RealLight, RealSelect, add_real
 
 pytestmark = pytest.mark.usefixtures("virtual_light_behavior_variant")
 
@@ -394,6 +398,190 @@ async def test_an_unreadable_member_at_a_restart_settles_the_on_period(
         assert records[1:] == []
         attributes = hass.states.get(VIRTUAL).attributes
         assert attributes["last_on_physical"] == last_on_physical
+
+
+async def _before_the_seed(hass, entry) -> list[dict]:
+    """Restart up to where the light loaded and Home Assistant is still starting."""
+    await restart_entries(hass, entry, started=False)
+    await settle(hass)
+    return record_events(hass, EVENTS)
+
+
+async def _command(hass, service: str, **data) -> None:
+    await hass.services.async_call(
+        "light", service, {"entity_id": VIRTUAL, **data}, blocking=True
+    )
+    await settle(hass)
+
+
+def _ended(hass, records: list[dict]) -> tuple:
+    """Return the events sent, and the light's state with why it is off."""
+    state = hass.states.get(VIRTUAL)
+    return records, state.state, state.attributes["turned_off_by"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("commands", [["turn_off"], ["turn_off", "turn_off"]])
+async def test_turn_off_before_the_seed_ends_the_restored_on_period(
+    hass, commands: list[str]
+) -> None:
+    await add_real(hass, RealLight("real_1"))
+    entry = make_light_entry(name="Hall")
+    await setup_entries(hass, entry)
+    await _command(hass, "turn_on")
+
+    records = await _before_the_seed(hass, entry)
+    for command in commands:
+        await _command(hass, command)
+    ended = ([_turned_off(REASON_VIRTUAL)], "off", REASON_VIRTUAL)
+    assert _ended(hass, records) == ended
+    await finish_startup(hass)
+    await settle(hass)
+
+    assert _ended(hass, records) == ended
+
+
+@pytest.mark.asyncio
+async def test_turn_off_before_the_seed_of_a_light_restored_off(hass) -> None:
+    """No on-period ended, so there is nothing to tell."""
+    await add_real(hass, RealLight("real_1"))
+    entry = make_light_entry(name="Hall")
+    await setup_entries(hass, entry)
+
+    records = await _before_the_seed(hass, entry)
+    await _command(hass, "turn_off")
+    await finish_startup(hass)
+    await settle(hass)
+
+    assert _ended(hass, records) == ([], "off", None)
+
+
+@pytest.mark.asyncio
+async def test_turn_off_before_the_seed_after_a_turn_on(hass) -> None:
+    """The turn-on continued the restored on-period, which the off then ends."""
+    await add_real(hass, RealLight("real_1"))
+    entry = make_light_entry(name="Hall")
+    await setup_entries(hass, entry)
+    await _command(hass, "turn_on")
+
+    records = await _before_the_seed(hass, entry)
+    await _command(hass, "turn_on", brightness=90)
+    await _command(hass, "turn_off")
+    await finish_startup(hass)
+    await settle(hass)
+
+    assert _offs(records) == [_turned_off(REASON_VIRTUAL)]
+
+
+class _SlowSelect(RealSelect):
+    """A select that takes as long over an option as the test says."""
+
+    release: asyncio.Event | None = None
+
+    async def async_select_option(self, option: str) -> None:
+        if self.release is not None:
+            await self.release.wait()
+        await super().async_select_option(option)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("was_on", [True, False])
+async def test_turn_off_while_a_turn_on_before_the_seed_waits_for_its_selection(
+    hass, was_on: bool
+) -> None:
+    """Only a light that was on at the restart had an on-period to end."""
+    scene = _SlowSelect("scene", "Cozy")
+    await add_real(hass, RealLight("real_1"), scene)
+    entry = make_light_entry(
+        name="Hall",
+        turn_on_selection_entities=["select.scene"],
+        turn_on_selection_option="Cozy",
+    )
+    await setup_entries(hass, entry)
+    if was_on:
+        await _command(hass, "turn_on")
+
+    records = await _before_the_seed(hass, entry)
+    scene.release = asyncio.Event()
+    # A turn-on selects only while its real lights are off.
+    await hass.services.async_call("light", "turn_off", {"entity_id": REAL}, True)
+    turn_on = hass.async_create_task(
+        hass.services.async_call("light", "turn_on", {"entity_id": VIRTUAL}, True)
+    )
+    for _ in range(50):
+        await asyncio.sleep(0)
+    assert not turn_on.done()
+    await hass.services.async_call("light", "turn_off", {"entity_id": VIRTUAL}, True)
+    scene.release.set()
+    await turn_on
+    await finish_startup(hass)
+    await settle(hass)
+
+    assert hass.states.get(REAL).state == "off"
+    assert hass.states.get(VIRTUAL).state == "off"
+    assert _offs(records) == ([_turned_off(REASON_VIRTUAL)] if was_on else [])
+
+
+@pytest.mark.asyncio
+async def test_turn_off_before_the_seed_during_the_off_warning(hass, freezer) -> None:
+    await add_real(hass, RealLight("real_1"))
+    entry = make_light_entry(
+        name="Hall", timeout=60, warn_duration=15, warn_brightness=30
+    )
+    await setup_entries(hass, entry)
+    await _command(hass, "turn_on")
+    await tick(hass, freezer, 61)
+    assert hass.states.get(VIRTUAL).attributes["molight_state"] == "warn"
+
+    records = await _before_the_seed(hass, entry)
+    await _command(hass, "turn_off")
+    await finish_startup(hass)
+    await settle(hass)
+
+    assert _ended(hass, records) == (
+        [_turned_off(REASON_VIRTUAL)],
+        "off",
+        REASON_VIRTUAL,
+    )
+
+
+@pytest.mark.asyncio
+async def test_turn_off_before_the_seed_at_standby(hass) -> None:
+    await add_real(hass, RealLight("real_1"))
+    entry = make_scheduled_light_entry(
+        name="Hall",
+        schedule=SCHED,
+        inside={CONF_TURN_OFF_TIMEOUT: 60, CONF_STANDBY_BRIGHTNESS: 20},
+    )
+    hass.states.async_set(SCHED, "on")
+    await setup_entries(hass, entry)
+    await settle(hass)
+    assert hass.states.get(VIRTUAL).attributes["molight_state"] == "standby"
+
+    records = await _before_the_seed(hass, entry)
+    await _command(hass, "turn_off")
+    await finish_startup(hass)
+    await settle(hass)
+
+    assert _ended(hass, records) == (
+        [_turned_off(REASON_VIRTUAL)],
+        "off",
+        REASON_VIRTUAL,
+    )
+
+
+@pytest.mark.asyncio
+async def test_turn_off_after_the_seed_with_the_member_unreadable(hass) -> None:
+    entry = make_light_entry(name="Hall", timeout=60)
+    records = await _setup(hass, entry)
+    await _lit_virtually(hass)
+    await _unload_and_switch_off(hass, entry, "unavailable")
+    await restart_entries(hass, entry)
+    del records[:]
+    await _command(hass, "turn_off")
+    hass.states.async_set(REAL, "off")
+    await settle(hass)
+    assert _offs(records) == [_turned_off(REASON_VIRTUAL)]
 
 
 @pytest.mark.asyncio

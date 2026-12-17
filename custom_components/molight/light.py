@@ -2775,6 +2775,9 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         await self._set_lights(False, transition=transition)
         # Also ends an on-period that going bright had cut short.
         self._clear_bright_forced_off()
+        if self._restored_on and self._machine_state == STATE_IDLE:
+            # This off ends the on-period from before the restart.
+            self._machine_state = STATE_ACTIVE
         self._go_idle(manual=True, reason=reason)
 
     async def _on_turn_off_trigger(
