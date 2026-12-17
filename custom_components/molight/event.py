@@ -13,13 +13,21 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.components.event import ENTITY_ID_FORMAT, EventEntity
+from homeassistant.components.event import (
+    DOMAIN as EVENT_DOMAIN,
+    ENTITY_ID_FORMAT,
+    EventEntity,
+)
 from homeassistant.const import EntityCategory
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.entity import async_generate_entity_id
 
 from .const import (
     CONF_ENTITY_TYPE,
+    CONF_NAME,
+    DOMAIN,
     ENTITY_TYPE_COMBINED_OCCUPANCY,
     ENTITY_TYPE_LIGHT,
     ENTITY_TYPE_OCCUPANCY,
@@ -31,6 +39,7 @@ from .const import (
 from .helpers import (
     EntityIdFollowingRestoreEntity,
     entry_device_info,
+    entry_settings,
     suggested_entity_id,
 )
 
@@ -61,9 +70,15 @@ async def async_setup_entry(
         return
     entity = MoLightEvents(entry, event_types)
     # Parallel the owner's explicit entity ID: light.kitchen -> event.kitchen_events.
-    if entity_id := suggested_entity_id(
-        hass, entry, ENTITY_ID_FORMAT, suffix="_events"
+    entity_id = suggested_entity_id(hass, entry, ENTITY_ID_FORMAT, suffix="_events")
+    if entity_id is None and not er.async_get(hass).async_get_entity_id(
+        EVENT_DOMAIN, DOMAIN, entity.unique_id
     ):
+        # Derived, it would start with the area of a device that has one.
+        entity_id = async_generate_entity_id(
+            ENTITY_ID_FORMAT, f"{entry_settings(entry)[CONF_NAME]} Events", hass=hass
+        )
+    if entity_id:
         entity.entity_id = entity_id
     async_add_entities([entity])
 

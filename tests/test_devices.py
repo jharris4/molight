@@ -331,6 +331,51 @@ async def test_upgrade_moves_the_area_to_the_device(
     assert _assist_finds(hass, area_name="Front Yard", domains={domain}) == [main]
 
 
+@pytest.mark.parametrize("restart", [True, False], ids=["restart", "reload"])
+@pytest.mark.parametrize("main_id", ["hall", "attic"], ids=["as named", "renamed"])
+@pytest.mark.parametrize(
+    "kind", [kind for kind in KINDS if "event.hall_events" in _names(kind)]
+)
+async def test_upgrade_from_before_the_events_entity_leaves_the_area_out_of_its_id(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    yard: str,
+    kind: str,
+    main_id: str,
+    restart: bool,
+) -> None:
+    """MoLight 2.0.0 added it, and by now the device it joins has an area.
+
+    Its ID comes from the name, as in 2.0.0, also if the light's was changed.
+    """
+    entry = _entry(kind)
+    main = _main(kind)
+    with monkeypatch.context() as patch:
+        patch.setattr(event, "_EVENT_TYPES", {})
+        await _set_up_without_device(hass, monkeypatch, entry)
+    assert _registered(hass, "event.hall_events") is None
+    er.async_get(hass).async_update_entity(
+        main, area_id=yard, new_entity_id=f"{main.split('.')[0]}.{main_id}"
+    )
+    await settle(hass)
+
+    if restart:
+        await restart_entries(hass, entry)
+    else:
+        await hass.config_entries.async_reload(entry.entry_id)
+    await settle(hass)
+
+    assert _device(hass, entry).area_id == yard
+    (events,) = (
+        reg_entry.entity_id
+        for reg_entry in er.async_entries_for_config_entry(
+            er.async_get(hass), entry.entry_id
+        )
+        if reg_entry.domain == "event"
+    )
+    assert events == "event.hall_events"
+
+
 @pytest.mark.parametrize("in_area", [True, False], ids=["area", "no area"])
 @pytest.mark.parametrize("kind", NAMED_KINDS)
 async def test_upgrade_moves_the_users_name_to_the_device(
