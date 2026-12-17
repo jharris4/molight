@@ -18,6 +18,7 @@ from homeassistant.helpers import (
     entity_registry as er,
     service,
 )
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
 from .const import (
@@ -26,7 +27,6 @@ from .const import (
     CONF_CLEAR_AFTER_UNAVAILABLE_TIMEOUT,
     CONF_DOOR_SENSOR,
     CONF_EFFECT_DURATION,
-    CONF_ENTITY_ID,
     CONF_ENTITY_TYPE,
     CONF_ILLUMINANCE_MODE,
     CONF_ILLUMINANCE_SENSOR,
@@ -43,6 +43,8 @@ from .const import (
     CONF_SCHEDULE_MODE,
     CONF_SCHEDULE_SENSOR,
     CONF_SCHEDULE_SOURCE,
+    CONF_SETTINGS_PRESET,
+    CONF_SETTINGS_PRESETS,
     CONF_TARGET_LIGHTS,
     CONF_TRIGGER_SENSORS,
     CONF_TURN_OFF_TIMEOUT,
@@ -60,6 +62,7 @@ from .const import (
     DATA_SCHEDULE_WATCH,
     DOMAIN,
     ENTITY_TYPE_ILLUMINANCE,
+    ENTITY_TYPE_LIGHT_PRESET,
     ENTITY_TYPE_OCCUPANCY,
     ENTITY_TYPE_REMOTE,
     ILLUMINANCE_MODE_GATE_ONLY,
@@ -68,12 +71,16 @@ from .const import (
     REMOTE_ACTION_FIELDS,
     SCHEDULE_MODE_GATE_TURN_OFF,
     SERVICE_EXTEND_TIMER,
+    SIGNAL_PRESET_EDITED,
 )
 from .helpers import (
     VIRTUAL_LIGHT_TYPES,
     device_fields,
     entry_settings,
+    lights_offering,
+    offered_presets,
     real_entity_ids,
+    settings_as_options,
     shared_area,
 )
 from .issues import (
@@ -252,7 +259,8 @@ def _follow_entity_id_changes(
             for old, new in mapping.items()
             if old not in only or entry.entry_id in only[old]
         }
-        hass.config_entries.async_update_entry(
+        _async_update_references(
+            hass,
             entry,
             data=_remap_references(
                 entry.data, ids, _ENTITY_ID_KEYS, _ENTITY_ID_LIST_KEYS
@@ -446,6 +454,8 @@ def _list_turn_on_selection_entities(cfg: Mapping[str, Any]) -> dict[str, Any]:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up a MoLight virtual entity from a config entry."""
     platforms = PLATFORMS_BY_ENTITY_TYPE.get(entry.data[CONF_ENTITY_TYPE], PLATFORMS)
+    if _is_virtual_light(entry):
+        platforms = [*platforms, *_picker_platform(hass, entry)]
     new_device = _prepare_device(hass, entry)
     # Seeded before the platforms load so the light can always read the
     # auto-off flag; the Auto-off switch overwrites it when it restores. A
@@ -456,6 +466,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         DATA_AUTO_OFF_ENABLED: auto_off_kept or _auto_off_switch_disabled(hass, entry),
         DATA_PLATFORMS: platforms,
     }
+    # Reload the entry on an options edit so entities read the new entry settings.
+    # Added before the platforms, as the picker can be used while the light loads.
+    entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
     if entry.data[CONF_ENTITY_TYPE] == ENTITY_TYPE_REMOTE:
         # A Virtual Remote's runtime is the event-entity listener set up
         # here (torn down with the entry); its Last Action sensor rides the
@@ -463,23 +476,42 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.async_on_unload(async_setup_remote(hass, entry))
     # Once running, the Auto-off switch restores first, and the Events entity
     # listens first: the light seeds when added, reading the one and
-    # sending on the other. At startup one call, as HA bills all but the
-    # last import wait (core #184898).
-    rest = platforms
-    first = [platform for platform in ("switch", "event") if platform in platforms]
-    if hass.state is CoreState.running and first:
-        await hass.config_entries.async_forward_entry_setups(entry, first)
-        rest = [platform for platform in platforms if platform not in first]
-    await hass.config_entries.async_forward_entry_setups(entry, rest)
+    # sending on the other. The picker comes last: its entity ID follows the
+    # light's. At startup one call, as HA bills all but the last import wait
+    # (core #184898).
+    calls = [platforms]
+    if hass.state is CoreState.running:
+        first, last = ("switch", "event"), ("select",)
+        calls = [
+            [platform for platform in platforms if platform in first],
+            [platform for platform in platforms if platform not in first + last],
+            [platform for platform in platforms if platform in last],
+        ]
+    for call in filter(None, calls):
+        await hass.config_entries.async_forward_entry_setups(entry, call)
     if new_device is not None:
         # Not before: Home Assistant 2026.12 puts the area in new entity IDs.
         dr.async_get(hass).async_update_device(
             new_device, area_id=shared_area(hass, real_entity_ids(entry))
         )
-
-    # Reload the entry on an options edit so entities read the new entry settings.
-    entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
     return True
+
+
+@callback
+def _picker_platform(hass: HomeAssistant, entry: ConfigEntry) -> list[str]:
+    """Return the picker's platform for a light that offers a preset.
+
+    For any other light, delete the picker it no longer needs: Home Assistant
+    would keep it as an unavailable entity.
+    """
+    if offered_presets(hass, entry):
+        return ["select"]
+    registry = er.async_get(hass)
+    if picker := registry.async_get_entity_id(
+        "select", DOMAIN, f"{entry.entry_id}_settings_preset"
+    ):
+        registry.async_remove(picker)
+    return []
 
 
 @callback
@@ -533,15 +565,63 @@ def _is_virtual_light(entry: ConfigEntry) -> bool:
     return entry_settings(entry).get(CONF_ENTITY_TYPE) in VIRTUAL_LIGHT_TYPES
 
 
-async def _async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)
+async def _async_entry_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    if entry.data[CONF_ENTITY_TYPE] == ENTITY_TYPE_LIGHT_PRESET:
+        _async_preset_edited(hass, entry)
+    else:
+        await hass.config_entries.async_reload(entry.entry_id)
+
+
+@callback
+def _async_preset_edited(hass: HomeAssistant, preset: ConfigEntry) -> None:
+    """Reload the lights that a preset is chosen on, and rename it in every picker.
+
+    A light that only offers it is not reloaded, which would restart its timer.
+    """
+    async_dispatcher_send(hass, SIGNAL_PRESET_EDITED)
+    for light in lights_offering(hass, preset):
+        if entry_settings(light).get(CONF_SETTINGS_PRESET) == preset.entry_id:
+            hass.config_entries.async_schedule_reload(light.entry_id)
+
+
+@callback
+def _async_update_references(
+    hass: HomeAssistant, entry: ConfigEntry, **changes: Any
+) -> None:
+    """Store an entry's rewritten references.
+
+    A disabled preset stays in use but has no listener to reload its lights.
+    """
+    if (
+        hass.config_entries.async_update_entry(entry, **changes)
+        and entry.data[CONF_ENTITY_TYPE] == ENTITY_TYPE_LIGHT_PRESET
+        and not entry.update_listeners
+    ):
+        _async_preset_edited(hass, entry)
+
+
+@callback
+def _async_take_off_lights(hass: HomeAssistant, preset: ConfigEntry) -> None:
+    """Take a deleted preset off the lights that offer it.
+
+    One that had it chosen goes back to its own settings.
+    """
+    for light in lights_offering(hass, preset):
+        settings = settings_as_options(entry_settings(light))
+        settings[CONF_SETTINGS_PRESETS] = [
+            entry_id
+            for entry_id in settings[CONF_SETTINGS_PRESETS]
+            if entry_id != preset.entry_id
+        ]
+        if settings.get(CONF_SETTINGS_PRESET) == preset.entry_id:
+            del settings[CONF_SETTINGS_PRESET]
+        hass.config_entries.async_update_entry(light, options=settings)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a MoLight config entry."""
     platforms = (
-        hass.data.get(DOMAIN, {}).get(entry.entry_id, {}).get(DATA_PLATFORMS)
-        or PLATFORMS
+        hass.data.get(DOMAIN, {}).get(entry.entry_id, {}).get(DATA_PLATFORMS, PLATFORMS)
     )
     unload_ok = await hass.config_entries.async_unload_platforms(entry, platforms)
     if unload_ok:
@@ -571,6 +651,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     hass.data.get(DATA_AUTO_OFF_KEPT, {}).pop(entry.entry_id, None)
     if watch := hass.data.get(DATA_SCHEDULE_WATCH, {}).pop(entry.entry_id, None):
         watch.unsub()
+    if entry.data[CONF_ENTITY_TYPE] == ENTITY_TYPE_LIGHT_PRESET:
+        _async_take_off_lights(hass, entry)
     registry = er.async_get(hass)
     removed = {
         e.entity_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)
@@ -609,11 +691,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         )
         if cleaned == cfg:
             continue
-        # Stored options fully replace data; authoritative entity_type and the
-        # immutable entity_id live only in entry.data (as everywhere else).
-        cleaned = {
-            k: v
-            for k, v in cleaned.items()
-            if k not in (CONF_ENTITY_TYPE, CONF_ENTITY_ID)
-        }
-        hass.config_entries.async_update_entry(other, options=cleaned)
+        _async_update_references(hass, other, options=settings_as_options(cleaned))

@@ -10,8 +10,9 @@ CONFIG_ENTRY_VERSION = 2
 # Minor version; 2 made the turn-on selection entity a list under a plural key.
 CONFIG_ENTRY_MINOR_VERSION = 2
 
-# Union of every platform below; the fallback for an unrecognized entity type.
-PLATFORMS = ["binary_sensor", "event", "light", "sensor", "switch"]
+# Union of every platform below and the Settings Preset picker's, which only a light
+# that offers presets has; the fallback for an unrecognized entity type.
+PLATFORMS = ["binary_sensor", "event", "light", "select", "sensor", "switch"]
 
 # Entity type stored in config entry data
 ENTITY_TYPE_OCCUPANCY = "occupancy"
@@ -22,6 +23,7 @@ ENTITY_TYPE_COMBINED_SCHEDULE = "combined_schedule"
 ENTITY_TYPE_LIGHT = "light"
 ENTITY_TYPE_SCHEDULED_LIGHT = "scheduled_light"
 ENTITY_TYPE_REMOTE = "remote"
+ENTITY_TYPE_LIGHT_PRESET = "light_preset"
 
 ENTITY_TYPES = [
     ENTITY_TYPE_OCCUPANCY,
@@ -32,6 +34,7 @@ ENTITY_TYPES = [
     ENTITY_TYPE_LIGHT,
     ENTITY_TYPE_SCHEDULED_LIGHT,
     ENTITY_TYPE_REMOTE,
+    ENTITY_TYPE_LIGHT_PRESET,
 ]
 
 # Forwarding only the platforms an entry actually uses avoids setting up (and
@@ -45,6 +48,7 @@ PLATFORMS_BY_ENTITY_TYPE = {
     ENTITY_TYPE_LIGHT: ["light", "switch", "event"],
     ENTITY_TYPE_SCHEDULED_LIGHT: ["light", "switch", "event"],
     ENTITY_TYPE_REMOTE: ["sensor"],
+    ENTITY_TYPE_LIGHT_PRESET: [],
 }
 
 # The entity types with more than one entity, which get a device, and its model.
@@ -506,6 +510,21 @@ DOOR_UNAVAILABLE_TIMEOUT = 60
 # How long an entity removed by a reload of its integration may take to come
 # back before it counts as gone (seconds).
 RELOAD_GRACE = 10
+
+# --- Virtual Light Preset ---
+# A preset entry stores the settings of one kind of light under the same keys
+# as that light, and has no entities. A light that offers presets gets a
+# "<name> Settings Preset" picker, and loads with the settings of the chosen one.
+CONF_PRESET_TYPE = "preset_type"  # ENTITY_TYPE_LIGHT or ENTITY_TYPE_SCHEDULED_LIGHT
+# On a light: the entry IDs of the presets it offers, and of the one chosen,
+# which is absent while the light uses its own settings.
+CONF_SETTINGS_PRESETS = "settings_presets"
+CONF_SETTINGS_PRESET = "settings_preset"
+SETTINGS_PRESET_KEYS = (CONF_SETTINGS_PRESETS, CONF_SETTINGS_PRESET)
+# The picker's option for the light's own settings.
+OPTION_OWN_SETTINGS = "own_settings"
+# Tells the pickers that a preset was edited, since its name may have changed.
+SIGNAL_PRESET_EDITED = DOMAIN + "_preset_edited"
 
 # --- Virtual Remote ---
 # A Virtual Remote entry drives one or more lights from the buttons of a

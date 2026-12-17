@@ -164,6 +164,7 @@ from .const import (
     SCHEDULE_MODE_GATE_TURN_OFF,
     SCHEDULE_MODES,
     SCHEDULE_OPERATORS,
+    SETTINGS_PRESET_KEYS,
     STANDBY_KEYS,
     SUN_EVENTS,
 )
@@ -2167,9 +2168,9 @@ _SCHEDULED_LIGHT_SETTINGS_SETS = (
     CONF_INSIDE_SCHEDULE_SETTINGS,
 )
 # Keys that live at the top level of a light entry (identity, members, the
-# schedule with its schedule mode or At schedule end, the two settings sets)
-# rather than inside one; conversion strips them when lifting a settings mapping
-# into a settings set and when flattening one back out.
+# schedule with its schedule mode or At schedule end, the two settings sets, the
+# presets) rather than inside one; conversion strips them when lifting a settings
+# mapping into a settings set and when flattening one back out.
 _LIGHT_ENTRY_KEYS = frozenset(
     {
         CONF_ENTITY_TYPE,
@@ -2181,8 +2182,16 @@ _LIGHT_ENTRY_KEYS = frozenset(
         CONF_MATCH_SCHEDULE_AFTER_RESTART,
         CONF_SCHEDULE_END_ACTION,
         *_SCHEDULED_LIGHT_SETTINGS_SETS,
+        *SETTINGS_PRESET_KEYS,
     }
 )
+
+
+def _stored_presets(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Return the presets a light's settings offer, and the one chosen."""
+    return {key: cfg[key] for key in SETTINGS_PRESET_KEYS if key in cfg}
+
+
 _SCHEDULED_LIGHT_STEP_IDS = {
     CONF_OUTSIDE_SCHEDULE_SETTINGS: "scheduled_light_outside",
     CONF_INSIDE_SCHEDULE_SETTINGS: "scheduled_light_inside",
@@ -3308,6 +3317,7 @@ class MoLightConfigFlow(
             }[cfg.get(CONF_SCHEDULE_MODE, DEFAULT_SCHEDULE_MODE)],
             CONF_OUTSIDE_SCHEDULE_SETTINGS: outside,
             CONF_INSIDE_SCHEDULE_SETTINGS: inside,
+            **_stored_presets(cfg),
         }
 
     @staticmethod
@@ -3332,6 +3342,7 @@ class MoLightConfigFlow(
                 SCHEDULE_END_ACTION_SWITCH: SCHEDULE_MODE_GATE_SWITCH,
                 SCHEDULE_END_ACTION_KEEP: SCHEDULE_MODE_GATE_KEEP,
             }[cfg.get(CONF_SCHEDULE_END_ACTION, DEFAULT_SCHEDULE_END_ACTION)],
+            **_stored_presets(cfg),
         }
 
     async def async_step_confirm_convert_to_scheduled(
@@ -4440,6 +4451,8 @@ class MoLightOptionsFlow(_ScheduledLightSettingsSteps, config_entries.OptionsFlo
             ):
                 self._wrapped_pending = {"lights": wrapped, "data": data}
                 return _show_wrapped_lights(self, wrapped)
+            # As stored now: one may have been picked or deleted since the form opened.
+            data |= _stored_presets(_entry_settings(self._entry))
         name = data[CONF_NAME]
         if name != self._entry.title:
             self.hass.config_entries.async_update_entry(

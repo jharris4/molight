@@ -32,22 +32,34 @@ from homeassistant.helpers.template.helpers import resolve_area_id
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_AUTO_ON_BRIGHTNESS,
+    CONF_AUTO_ON_COLOR_TEMP,
+    CONF_AUTO_ON_RGB_COLOR,
     CONF_ENTITY_ID,
     CONF_ENTITY_TYPE,
+    CONF_INSIDE_SCHEDULE_SETTINGS,
     CONF_LIGHTS,
     CONF_MAINTAIN_SENSORS,
     CONF_NAME,
     CONF_OCCUPANCY_SOURCE,
+    CONF_OUTSIDE_SCHEDULE_SETTINGS,
+    CONF_PRESET_TYPE,
     CONF_SCHEDULE_DEFINITION,
     CONF_SCHEDULE_INPUTS,
     CONF_SCHEDULE_SOURCE,
+    CONF_SETTINGS_PRESET,
+    CONF_SETTINGS_PRESETS,
     CONF_TRIGGER_SENSORS,
     CONF_TURN_OFF_TIMEOUT,
+    CONF_TURN_ON_SELECTION_ENTITIES,
+    CONF_TURN_ON_SELECTION_OPTION,
+    CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
     DATA_ENTITY_ID_CHANGED,
     DEFAULT_TURN_OFF_TIMEOUT,
     DEVICE_MODELS,
     DOMAIN,
     ENTITY_TYPE_LIGHT,
+    ENTITY_TYPE_LIGHT_PRESET,
     ENTITY_TYPE_OCCUPANCY,
     ENTITY_TYPE_SCHEDULED_LIGHT,
     RELOAD_GRACE,
@@ -56,7 +68,7 @@ from .const import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
     from datetime import datetime
 
     from homeassistant.config_entries import ConfigEntry
@@ -75,6 +87,101 @@ def entry_settings(entry: ConfigEntry) -> dict:
     cfg = dict(entry.options) if entry.options else dict(entry.data)
     cfg[CONF_ENTITY_TYPE] = entry.data[CONF_ENTITY_TYPE]
     return cfg
+
+
+def settings_as_options(cfg: Mapping[str, Any]) -> dict[str, Any]:
+    """Return entry settings as the options to store.
+
+    Options replace the data completely, so they must hold every setting; the
+    entity type and the entity ID are only ever read from the data.
+    """
+    return {
+        key: value
+        for key, value in cfg.items()
+        if key not in (CONF_ENTITY_TYPE, CONF_ENTITY_ID)
+    }
+
+
+# A light's look: for each group a preset's value is used if it has one, and
+# otherwise the light's own.
+_LOOK_GROUPS = (
+    (CONF_AUTO_ON_BRIGHTNESS,),
+    (CONF_AUTO_ON_COLOR_TEMP, CONF_AUTO_ON_RGB_COLOR),
+    (
+        CONF_TURN_ON_SELECTION_ENTITIES,
+        CONF_TURN_ON_SELECTION_OPTION,
+        CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
+    ),
+)
+_SETTINGS_SETS = (CONF_OUTSIDE_SCHEDULE_SETTINGS, CONF_INSIDE_SCHEDULE_SETTINGS)
+
+
+def offered_presets(hass: HomeAssistant, entry: ConfigEntry) -> list[ConfigEntry]:
+    """Return the presets that a light offers, without any that no longer exist."""
+    presets = (
+        hass.config_entries.async_get_entry(entry_id)
+        for entry_id in entry_settings(entry).get(CONF_SETTINGS_PRESETS) or ()
+    )
+    return [
+        preset
+        for preset in presets
+        if preset is not None
+        and preset.data.get(CONF_ENTITY_TYPE) == ENTITY_TYPE_LIGHT_PRESET
+    ]
+
+
+def chosen_preset(hass: HomeAssistant, entry: ConfigEntry) -> ConfigEntry | None:
+    """Return the preset a light is using, or None for its own settings."""
+    chosen = entry_settings(entry).get(CONF_SETTINGS_PRESET)
+    return next((p for p in offered_presets(hass, entry) if p.entry_id == chosen), None)
+
+
+def lights_offering(hass: HomeAssistant, preset: ConfigEntry) -> list[ConfigEntry]:
+    """Return the lights that offer a preset."""
+    return [
+        entry
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if preset.entry_id in (entry_settings(entry).get(CONF_SETTINGS_PRESETS) or ())
+    ]
+
+
+def active_light_settings(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
+    """Return the settings a light runs on: its own, or the chosen preset's.
+
+    A preset's come with the light's own name and lights, and with its look where
+    the preset leaves that blank. The entity type is then the preset's, which can
+    differ from the light's. The preset's entry is read whether it is loaded or not.
+    """
+    own = entry_settings(entry)
+    preset = chosen_preset(hass, entry)
+    if preset is None:
+        return own
+    cfg = {
+        **entry_settings(preset),
+        CONF_ENTITY_TYPE: preset.data[CONF_PRESET_TYPE],
+        CONF_NAME: own[CONF_NAME],
+        CONF_LIGHTS: own.get(CONF_LIGHTS, []),
+    }
+    cfg.pop(CONF_PRESET_TYPE, None)
+    own_is_scheduled = own[CONF_ENTITY_TYPE] == ENTITY_TYPE_SCHEDULED_LIGHT
+    if cfg[CONF_ENTITY_TYPE] == ENTITY_TYPE_LIGHT:
+        look = own.get(CONF_INSIDE_SCHEDULE_SETTINGS, {}) if own_is_scheduled else own
+        return _with_look(cfg, look)
+    for settings_set in _SETTINGS_SETS:
+        cfg[settings_set] = _with_look(
+            cfg.get(settings_set, {}),
+            own.get(settings_set, {}) if own_is_scheduled else own,
+        )
+    return cfg
+
+
+def _with_look(settings: dict[str, Any], look: dict[str, Any]) -> dict[str, Any]:
+    """Return settings with each group of the look they leave blank filled in."""
+    filled = dict(settings)
+    for group in _LOOK_GROUPS:
+        if not any(settings.get(key) for key in group):
+            filled.update({key: look[key] for key in group if key in look})
+    return filled
 
 
 def device_fields(entry: ConfigEntry) -> dict[str, Any] | None:

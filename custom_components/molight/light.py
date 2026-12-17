@@ -454,9 +454,9 @@ from .helpers import (
     VIRTUAL_LIGHT_TYPES,
     EntityIdFollowingRestoreEntity,
     GoneJudge,
+    active_light_settings,
     entity_gone,
     entry_device_info,
-    entry_settings,
     group_leaves,
     light_descendants,
     lights_lit_with,
@@ -1092,7 +1092,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Initialize the virtual light from its config entry."""
         self.hass = hass
-        cfg = entry_settings(entry)
+        cfg = active_light_settings(hass, entry)
         self._entry_name: str = cfg[CONF_NAME]
         self._attr_unique_id = entry.entry_id
         self._attr_device_info = entry_device_info(entry)

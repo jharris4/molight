@@ -1941,6 +1941,13 @@
           }
         }
       }
+    },
+    "select": {
+      "settings_preset": {
+        "state": {
+          "own_settings": "Own settings"
+        }
+      }
     }
   },
   "issues": {
@@ -1952,9 +1959,17 @@
       "title": "{keep_on_entity} cannot hold {entity} on",
       "description": "{keep_on_entity} is on whenever {entity} is, so as a keep-on entity it would hold the light on for good, or never. Change the keep-on entities in Configure."
     },
+    "keep_on_always_on_preset": {
+      "title": "{keep_on_entity} cannot hold {entity} on",
+      "description": "{keep_on_entity} is on whenever {entity} is, so as a keep-on entity it would hold the light on for good, or never. The light uses the settings preset {preset}: change the keep-on entities in that preset's Configure."
+    },
     "keep_on_never_on": {
       "title": "{keep_on_entity} cannot hold {entity} on",
       "description": "{keep_on_entity} never reads on, so as a keep-on entity it never holds the light. Wrap it in a template binary sensor and choose that instead in Configure."
+    },
+    "keep_on_never_on_preset": {
+      "title": "{keep_on_entity} cannot hold {entity} on",
+      "description": "{keep_on_entity} never reads on, so as a keep-on entity it never holds the light. The light uses the settings preset {preset}: wrap the entity in a template binary sensor and choose that instead in that preset's Configure."
     },
     "light_member_cycle": {
       "title": "{entity} does not control {member}",
@@ -1980,13 +1995,25 @@
       "title": "{entity} has no schedule",
       "description": "A Virtual Scheduled Light switches settings on a schedule, and this one has none, so its outside-schedule settings are used all the time. Choose a schedule in Configure."
     },
+    "scheduled_light_no_schedule_preset": {
+      "title": "{entity} has no schedule",
+      "description": "A Virtual Scheduled Light switches settings on a schedule, and the settings preset {preset}, which the light uses, has none, so the preset's outside-schedule settings are used all the time. Choose a schedule in that preset's Configure."
+    },
     "turn_off_trigger_not_attached": {
       "title": "Turn-off trigger {position} of {entity} could not be set up",
       "description": "Home Assistant reported: {error}. The trigger does nothing until it is corrected; the light's other triggers still work. Correct or remove it in Configure."
     },
+    "turn_off_trigger_not_attached_preset": {
+      "title": "Turn-off trigger {position} of {entity} could not be set up",
+      "description": "Home Assistant reported: {error}. The trigger does nothing until it is corrected; the light's other triggers still work. The light uses the settings preset {preset}: correct or remove the trigger in that preset's Configure."
+    },
     "turn_on_trigger_not_attached": {
       "title": "Turn-on trigger {position} of {entity} could not be set up",
       "description": "Home Assistant reported: {error}. The trigger does nothing until it is corrected; the light's other triggers still work. Correct or remove it in Configure."
+    },
+    "turn_on_trigger_not_attached_preset": {
+      "title": "Turn-on trigger {position} of {entity} could not be set up",
+      "description": "Home Assistant reported: {error}. The trigger does nothing until it is corrected; the light's other triggers still work. The light uses the settings preset {preset}: correct or remove the trigger in that preset's Configure."
     }
   },
   "services": {

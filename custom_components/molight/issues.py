@@ -13,9 +13,10 @@ from typing import TYPE_CHECKING
 from homeassistant.core import callback
 from homeassistant.helpers import issue_registry as ir
 
-from .const import CONF_ENTITY_TYPE, CONF_LIGHTS, DOMAIN
+from .const import CONF_ENTITY_TYPE, CONF_LIGHTS, CONF_NAME, DOMAIN
 from .helpers import (
     VIRTUAL_LIGHT_TYPES,
+    chosen_preset,
     entry_settings,
     light_owners,
     lights_controlled,
@@ -40,6 +41,16 @@ ISSUE_SCHEDULED_LIGHT_NO_SCHEDULE = "scheduled_light_no_schedule"
 ISSUE_TURN_OFF_TRIGGER_NOT_ATTACHED = "turn_off_trigger_not_attached"
 ISSUE_TURN_ON_TRIGGER_NOT_ATTACHED = "turn_on_trigger_not_attached"
 
+# Problems in settings that a preset has too. With one chosen they are in the
+# preset's, so a text of its own names it: the same key with "_preset" added.
+_ISSUES_IN_PRESETS = (
+    ISSUE_KEEP_ON_ALWAYS_ON,
+    ISSUE_KEEP_ON_NEVER_ON,
+    ISSUE_SCHEDULED_LIGHT_NO_SCHEDULE,
+    ISSUE_TURN_OFF_TRIGGER_NOT_ATTACHED,
+    ISSUE_TURN_ON_TRIGGER_NOT_ATTACHED,
+)
+
 
 @callback
 def async_raise_issue(
@@ -56,6 +67,11 @@ def async_raise_issue(
     per rejected keep-on entity.
     """
     issue_id = f"{entry_id}_{key}" if about is None else f"{entry_id}_{key}_{about}"
+    if key in _ISSUES_IN_PRESETS and (
+        preset := chosen_preset(hass, hass.config_entries.async_get_entry(entry_id))
+    ):
+        key = f"{key}_preset"
+        placeholders = {**placeholders, "preset": entry_settings(preset)[CONF_NAME]}
     ir.async_create_issue(
         hass,
         DOMAIN,

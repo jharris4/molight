@@ -2,8 +2,9 @@
 
 The download holds the entry's data and options, the state of every entity it created
 and of every entity it references, those its triggers name included, and which other
-MoLight entries reference it. Webhook IDs, coordinates, network addresses, user IDs
-and access tokens are redacted.
+MoLight entries reference it. A light that uses a settings preset adds the settings
+it resolves to, and a preset adds the lights that offer it. Webhook IDs, coordinates,
+network addresses, user IDs and access tokens are redacted.
 Home Assistant adds the integration's Repairs issues itself.
 """
 
@@ -24,8 +25,14 @@ from .const import (
     CONF_TURN_OFF_TRIGGERS,
     CONF_TURN_ON_TRIGGERS,
     DOMAIN,
+    ENTITY_TYPE_LIGHT_PRESET,
 )
-from .helpers import entry_settings
+from .helpers import (
+    active_light_settings,
+    chosen_preset,
+    entry_settings,
+    lights_offering,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -56,6 +63,8 @@ async def async_get_config_entry_diagnostics(
     """Return diagnostics for a config entry."""
     registry = er.async_get(hass)
     cfg = entry_settings(entry)
+    preset = chosen_preset(hass, entry)
+    resolved = active_light_settings(hass, entry) if preset else {}
     own = er.async_entries_for_config_entry(registry, entry.entry_id)
     own_ids = {reg_entry.entity_id for reg_entry in own}
     others = [
@@ -93,7 +102,12 @@ async def async_get_config_entry_diagnostics(
                 ),
             }
             for entity_id in sorted(
-                {*referenced_entity_ids(cfg), *_trigger_entity_ids(cfg)}
+                {
+                    entity_id
+                    for settings in (cfg, resolved)
+                    for named in (referenced_entity_ids, _trigger_entity_ids)
+                    for entity_id in named(settings)
+                }
             )
         },
         "referenced_by": [
@@ -103,6 +117,11 @@ async def async_get_config_entry_diagnostics(
         ],
         "runtime": dict(hass.data.get(DOMAIN, {}).get(entry.entry_id, {})),
     }
+    if preset is not None:
+        payload["settings_preset"] = _summary(preset)
+        payload["resolved_settings"] = resolved
+    if cfg[CONF_ENTITY_TYPE] == ENTITY_TYPE_LIGHT_PRESET:
+        payload["offered_by"] = [_summary(o) for o in lights_offering(hass, entry)]
     return async_redact_data(payload, _TO_REDACT)
 
 
