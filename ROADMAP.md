@@ -21,24 +21,17 @@ records what should be built next, and what was asked for and answered another w
 
 ## Plan
 
-### 1. Turn-on and turn-off triggers
+### 1. Virtual Light Presets
 
-Ships alone.
+Can share a release: the precedence rules do not change.
 
-- **Problem.** A keep-on entity can keep a virtual light on, but nothing outside its sensors, door
-  and schedule can turn it on or off. A porch light that turns on when the back door unlocks, at
-  night only, and off when it locks takes an automation per case, and the automation's
-  `light.turn_on` is a manual turn-on: never gated by darkness or a schedule window, and without
-  the auto-on brightness, color, selection or transition. The only built-in "turn off when X
-  happens" is a schedule window ending in Gate and turn off mode, which also gates turn-ons and
-  takes the light's one schedule.
-- **Design.** Two optional fields on the light, Turn-on triggers and Turn-off triggers, each Home
-  Assistant's own trigger editor, the same one as an automation's When section, so MoLight defines
-  no trigger vocabulary. A turn-on trigger is an automatic turn-on, gated like the door sensor in
-  On open mode, and the turn-off timer then runs. A turn-off trigger's off is a manual off made by
-  MoLight. A trigger is an edge: nothing is blocked afterwards.
-- **Cost.** A turn-on trigger joins occupancy and the door under precedence rule 5, so matrix
-  tests, an e2e run on the pinned and the floor release, and a REFERENCE.md section.
+- **Problem.** A light that changes jobs for a season, such as a driveway light whose outlet powers
+  holiday decorations, needs its schedule, timeout and sensors entered again, and once more to go
+  back.
+- **Design.** A new entry type, Virtual Light Preset, holds a complete set of a light's settings
+  without its name, lights and entity ID. A light lists the presets it offers, and a Settings Preset
+  select on its device switches between them and its own settings.
+- **Cost.** Mostly the forms, and keeping the references between entries right.
 
 ### 2. Manual off holds until the room empties
 
