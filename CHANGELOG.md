@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Virtual Light Presets**: complete sets of settings that a light can switch to and
+  back from, with one pick or from an automation, such as for holiday decorations.
+  Choose them in the light's new **Settings presets** field.
 - **More attributes for a dashboard** on a light: `schedule_state` and
   `schedule_next_change` (whether its schedule is on now, and when it next turns on or
   off) and `turned_off_by` (what last turned the light off).

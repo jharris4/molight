@@ -2,7 +2,7 @@
 
 This reference lists every field, attribute and edge case of each virtual entity. To get started, see the [README](README.md); for worked setups, see [EXAMPLES.md](EXAMPLES.md).
 
-Each entity type here is a *virtual entity*: it stands in front of real devices and works from them. The sensors give the lights steady signals to act on: the [Virtual Occupancy Sensor](#virtual-occupancy-sensor) and [Virtual Combined Occupancy Sensor](#virtual-combined-occupancy-sensor) for occupancy, the [Virtual Illuminance Sensor](#virtual-illuminance-sensor) for daylight, and the [Virtual Schedule Sensor](#virtual-schedule-sensor) and [Virtual Combined Schedule Sensor](#virtual-combined-schedule-sensor) for schedules. The two light types are both *virtual lights*: a *regular* [Virtual Light](#virtual-light) uses one set of settings, and a [Virtual Scheduled Light](#virtual-scheduled-light) uses different settings inside and outside a schedule. The [Virtual Remote](#virtual-remote) lets remote-control buttons drive lights.
+Each entity type here, except the Virtual Light Preset, is a *virtual entity*: it stands in front of real devices and works from them. The sensors give the lights steady signals to act on: the [Virtual Occupancy Sensor](#virtual-occupancy-sensor) and [Virtual Combined Occupancy Sensor](#virtual-combined-occupancy-sensor) for occupancy, the [Virtual Illuminance Sensor](#virtual-illuminance-sensor) for daylight, and the [Virtual Schedule Sensor](#virtual-schedule-sensor) and [Virtual Combined Schedule Sensor](#virtual-combined-schedule-sensor) for schedules. The two light types are both *virtual lights*: a *regular* [Virtual Light](#virtual-light) uses one set of settings, and a [Virtual Scheduled Light](#virtual-scheduled-light) uses different settings inside and outside a schedule. A [Virtual Light Preset](#virtual-light-preset) has no entity: it holds settings that a virtual light can switch to. The [Virtual Remote](#virtual-remote) lets remote-control buttons drive lights.
 
 ## Virtual Occupancy Sensor
 
@@ -163,7 +163,7 @@ Controls N real lights with an occupancy-aware state machine.
 
 A *manual* change is any change MoLight did not make itself: *virtual*, through this light's entity (a dashboard, a voice assistant, a Virtual Remote), or *physical*, on a real light by something other than MoLight (a wall switch, another automation, the light's own app).
 
-The form keeps the name, the lights, and the timeout at the top level and groups everything else into collapsible sections, listed here in form order. The **Option source entity** and **Fixed/fallback option** fields are on the second step that a turn-on selection entity opens; **Advanced** (collapsed) holds only the optional [Entity ID](README.md#choosing-the-entity-id) when creating.
+The form keeps the name, the lights, the timeout and the settings presets at the top level and groups everything else into collapsible sections, listed here in form order. The **Option source entity** and **Fixed/fallback option** fields are on the second step that a turn-on selection entity opens; **Advanced** (collapsed) holds only the optional [Entity ID](README.md#choosing-the-entity-id) when creating.
 
 At the top level:
 
@@ -171,6 +171,7 @@ At the top level:
 |---|---|
 | **Lights to control** | The `light` entities to control: usually real lights, but another virtual light works too (see [Wrapping another virtual light](#wrapping-another-virtual-light)). A `switch`, such as a smart plug or a wall switch, isn't offered: wrap it as a light with Home Assistant's *Switch as X* helper first. A light belongs to one virtual light, counting a light group as the lights it contains, so to control a light from a second virtual light, add the virtual light that has it. Deleting a member cleans up the reference like any other |
 | **Turn-off timeout** | Seconds, range 1 to 14400 (4 h); a new light starts at `300`. Must be >= the occupancy timeout of the occupancy sensor and maintain occupancy sensor. Clear it for no timer (see [No turn-off timeout](#no-turn-off-timeout)) |
+| **Settings presets** *(optional)* | Below the sections. The Virtual Light Presets that this light can switch to (see [Virtual Light Preset](#virtual-light-preset)) |
 
 ***Sensors & triggers*** (expanded):
 
@@ -259,7 +260,7 @@ At the top level:
 | `turn_on_trigger_count` | How many [turn-on triggers](#triggers) the light has. A trigger with `enabled: false` is not counted. One whose `enabled` is a template is counted whatever it renders: Home Assistant renders it once, as it attaches the trigger |
 | `standby_brightness` | The [standby](#standby) brightness in percent, null without standby |
 
-The attributes from `occupancy_sensor` down show how the light is set up, for a dashboard. They are read from the settings and are not recorded. On a Virtual Scheduled Light they show the active settings, so they can change at a schedule boundary.
+The attributes from `occupancy_sensor` down show how the light is set up, for a dashboard. They are read from the settings the light uses, its own or a [settings preset](#virtual-light-preset)'s, and are not recorded. On a Virtual Scheduled Light they show the active settings, so they can change at a schedule boundary.
 
 ### State machine
 
@@ -348,7 +349,7 @@ A schedule window has a **start**, when the schedule sensor goes `off → on` (2
 - **Follow** (`follow`): the window owns the light. The start turns it on, the end turns it off, and while it is on inside the window (`SCHEDULED`) occupancy, maintain, illuminance, and door changes are ignored. Outside the window nothing is gated: the sensors are fully live, so a motion sensor attached to a dusk-to-dawn porch light still lights it at 2pm.
   - *A real light coming back from `unavailable`* (a reboot, a power cut, an integration reload) is judged by what it was before, and only that real light is commanded. Inside the window, one that was on, or that comes back on, is sent the light's brightness and color again; if the whole light was off, it is sent the window's settings and the light turns on with it. Outside the window, one that was off and comes back on is turned off: whatever it booted into is not a manual turn-on. One that was off and comes back off stays off, and one that was on outside the window stays on, so a manual on or off stands (across a restart, only without a **Match the schedule after a restart** choice).
   - *A member that is still loading when Home Assistant starts* is not a member coming back from `unavailable`: its first state is handled by the [startup rules](#restarts-and-unavailability).
-  - *Match the schedule after a restart* decides what a restart or an options reload does with a light that does not match its schedule window. **No** leaves it as found: a light found off inside the window is read as a manual off, and one found on outside the window is adopted with a fresh timer. **Inside its window** turns on a light found off inside the window, also over a manual off made before the restart. **Outside its window** turns off a light found on outside the window, also one turned on manually or by occupancy before the restart; an auto-off hold keeps it on. **Inside and outside its window** does both. A turn-on or turn-off made while Home Assistant is starting always stands, and a real light coming back from `unavailable` while Home Assistant runs is handled the same whatever the choice.
+  - *Match the schedule after a restart* decides what a restart, an options reload or a switch to or from a [settings preset](#what-a-switch-does) does with a light that does not match its schedule window. **No** leaves it as found: a light found off inside the window is read as a manual off, and one found on outside the window is adopted with a fresh timer. **Inside its window** turns on a light found off inside the window, also over a manual off made before the restart. **Outside its window** turns off a light found on outside the window, also one turned on manually or by occupancy before the restart; an auto-off hold keeps it on. **Inside and outside its window** does both. A turn-on or turn-off made while Home Assistant is starting always stands, and a real light coming back from `unavailable` while Home Assistant runs is handled the same whatever the choice.
 - **The three Gate modes** behave identically outside the window and at the start, and differ only at the end:
   - *Outside the window*, occupancy and the door cannot turn the light on. Manual control still works.
   - *At the start*, the gate lifts and presence that is already standing is re-checked: if the light is off and it is dark, the occupancy sensor already being occupied (or an **Open & close** door already open) turns it on; if the light is already on, that presence is adopted as `OCCUPIED`. Nothing is turned off at the start. This is why a hallway light can come on at 22:00 with nobody walking in: its motion sensor was already on.
@@ -569,6 +570,8 @@ An optional **turn-on selection entity** lets MoLight choose a preset, theme, mo
 - If the option source entity is unusable or its current value is not offered by any turn-on selection entity, MoLight uses the required fixed/fallback option.
 - The option source entity is read only when MoLight turns the light on; changing it while the light is already on does not reapply the selection.
 
+**Settings Preset select entities.** The **Turn-on selection entities** field does not list the Settings Preset select entity of any light. Setting one switches that light's settings, and a light that set its own as it turned on would reload and stay off. One can be the option source entity, which is only read. If a WLED strip has a preset of its own that is also called "Decorative", picking the settings preset "Decorative" on a light makes the strip use its "Decorative" at the light's next turn-on.
+
 **When no selection can be applied.** A turn-on selection entity's option list can change after configuration. If at turn-on time neither the option source entity's value nor the fixed/fallback option is offered anymore, every turn-on selection entity is missing or unavailable, the call fails, or the call has not finished after 10 seconds, MoLight logs a warning and turns the lights on without applying any selection (the same problem warns once, then only in the debug log until a selection applies again): a renamed preset or a select that never answers must never leave the room dark. A call given up on is canceled. A turn-on selection entity that is available but has no option chosen (`unknown`, as a WLED preset select reports after a change in the WLED app) still gets the option.
 
 **Attributes.** The last successfully applied value and where it came from are exposed as `last_turn_on_selection_option` and `last_turn_on_selection_source`. `last_turn_on_selection_source` holds the option source entity's entity ID, or `fixed` when the fixed/fallback option was applied. Both keep the last *successful* selection when a later one cannot be applied. Neither attribute is restored, so both are empty after a restart or an options edit until the next selection is applied.
@@ -591,7 +594,7 @@ An optional **turn-on selection entity** lets MoLight choose a preset, theme, mo
 - Until Home Assistant has finished starting, a virtual light reports the state it had when Home Assistant stopped (on or off, `molight_state` and, on a Virtual Scheduled Light, `active_settings`), then works out its real state. A light that was on does not flick to `off` and back at startup, a virtual light that wraps another one reads its saved state, and a crash or power cut shortly after a restart restores the state the light really had. A service call made before startup finishes is acted on at once and stands.
 - Real lights already on at startup are adopted (`ACTIVE` with a fresh timer); an occupied occupancy sensor (when dark and, with a gate-mode schedule, inside its window) is adopted as `OCCUPIED`.
 - A restart landing mid-warning restores the pre-warning brightness and color on real lights that are still lit. Real lights found off, as during an effect stage that blinks them off, stay off: the automatic turn-off counts as done, and the room is only lit again if the ordinary startup rules light it.
-- Editing a virtual light's options reloads it. If its real lights are on, it adopts them as the startup rules would: an active follow window adopts them as `SCHEDULED`, an auto-off hold keeps them on without a timer, and otherwise they get a fresh timer, so a running timer restarts with the new timeout. With a **Match the schedule after a restart** choice, a follow-mode light found off inside its schedule window or on outside it is also turned on or off at that reload, as after a restart.
+- Editing a virtual light's options reloads it. If its real lights are on, it adopts them as the startup rules would: an active follow window adopts them as `SCHEDULED`, an auto-off hold keeps them on without a timer, and otherwise they get a fresh timer, so a running timer restarts with the new timeout. With a **Match the schedule after a restart** choice, a follow-mode light found off inside its schedule window or on outside it is also turned on or off at that reload, as after a restart. A switch to or from a [settings preset](#what-a-switch-does) reloads the light in the same way.
 - A timer [extended](#extending-the-timer) before the restart or reload still counts while the light is on: the fresh timer finishes no earlier than the extended end. After a crash the extended end may not have been saved, and then only the fresh timer runs.
 
 **A manual off across a restart**
@@ -669,6 +672,7 @@ Creation uses three main forms:
    | **Lights to control** | As for a regular Virtual Light |
    | **Schedule sensor** | A Virtual Schedule Sensor or a Virtual Combined Schedule Sensor; `off` selects the outside-schedule settings, `on` the inside-schedule settings |
    | **At schedule end** | What the `on → off` boundary does to a light that is still on: **Keep state** (the default), **Switch state** or **Turn off**, described below |
+   | **Settings presets** *(optional)* | As for a regular Virtual Light |
    | **Entity ID** *(optional)* | See [Choosing the entity ID](README.md#choosing-the-entity-id) |
 
 2. Configure the outside-schedule settings.
@@ -734,6 +738,103 @@ To turn standby off again, clear the standby brightness and set the **Standby co
   - A light that someone's presence is holding at the auto-on brightness is treated like any other on light: *Turn off* turns it off (unless Auto-off or an outside keep-on entity holds it), while *Keep state* and *Switch state* keep it on until they leave only if the outside settings watch a sensor that still sees them; otherwise the outside timer runs.
 - **Restarts and members back from `unavailable`:** a light at standby before a restart goes back to standby (an edited standby brightness applies then), a manual off inside the same schedule window is respected (a restart in a later window brings standby back), and a member back from `unavailable` that was on, or that comes back on, is sent the standby settings again, while one that was off and comes back off stays off. The manual off also stands against someone still there, by the same rule as any [manual off across a restart](#restarts-and-unavailability).
 
+## Virtual Light Preset
+
+A Virtual Light Preset is a complete set of a light's settings that the light can switch to with one pick, and back again, without entering anything twice. A driveway light can follow the decorative lights' schedule in December and go back to its own settings in January (see [Example 16](EXAMPLES.md#example-16-holiday-decorations-on-the-driveway-light-virtual-light-preset)).
+
+A preset holds everything a Virtual Light or a Virtual Scheduled Light has, except its name, its lights and its entity ID. It has no entities of its own. It has nothing to do with **Preset 1** and **Preset 2** of a Virtual Remote, which are a brightness and a color, or with the presets of a WLED strip.
+
+### Making a settings preset
+
+Choose **Virtual Light Preset** under **Add entry → Create a single entity**. Its forms are:
+
+1. **Kind of light**: whether the preset has the settings of a Virtual Light or of a Virtual Scheduled Light. A light of either kind can use it. The kind cannot be changed later.
+2. **Start from the settings of** *(optional)*: a light of that kind whose settings fill in the next forms, for you to change. They are the light's own settings, even while it uses a preset, without its name, lights, auto-on brightness, auto-on color and turn-on selection. They are copied, so a later change to the light does not change the preset. This page is skipped when there is no light of that kind.
+3. The forms of that kind of light: one for a [Virtual Light](#virtual-light), three for a [Virtual Scheduled Light](#virtual-scheduled-light). The **Name** is the option you pick on a light. Two presets cannot have the same name, capital letters make no difference, and **Own settings** is taken.
+
+The forms check a preset's settings as they check a light's, with one exception: a brightness, color or transition that a light cannot show is accepted, since several lights can share the preset. A light that cannot show it comes on without it.
+
+### Offering it on a light
+
+A light's **Settings presets** field lists every Virtual Light Preset. Choose those that this light can switch to. The light then has a **Settings Preset select entity**, named `<name> Settings Preset` (`select.<name>_settings_preset`), on its [device](#devices). Its options are:
+
+| Option | Settings the light uses |
+|---|---|
+| **Own settings** (`own_settings` in an automation) | The light's own settings, those in its own form. The default |
+| The name of a preset | That preset's |
+
+- A switch never changes the light's own settings. The light's **Configure** always edits those, and while the light uses a preset it says which one.
+- A restart keeps the choice.
+- While a light uses a preset, it works as the preset's kind of light. A regular Virtual Light that uses a Virtual Scheduled Light's settings has `active_settings`, for example, and can have a standby.
+- A light cannot offer a preset whose keep-on entities would keep it on for good: the light itself, its Auto-off switch, one of its lights, or a light or group that is on whenever it is. The forms reject this, whether you change the light or the preset.
+- Clear the field to take the presets off the light. It then uses its own settings, and the select entity is removed.
+
+An automation switches with Home Assistant's own action:
+
+```yaml
+action: select.select_option
+target:
+  entity_id: select.driveway_settings_preset
+data:
+  option: Decorative      # own_settings to go back
+```
+
+- The action finishes once the light uses the new settings, so the next action can turn the light on with them.
+- Picking the option that is already chosen does nothing. A running timer is not restarted.
+- The option is the preset's name. After renaming a preset, change the name in every automation that picks it.
+
+### What a switch does
+
+A switch takes effect at once, and does what saving the light's **Configure** form with the new settings would do (see [Restarts and unavailability](#restarts-and-unavailability)).
+
+Switching to the settings of a **Virtual Light**:
+
+| New settings | The light is off | The light is on |
+|---|---|---|
+| **Follow** schedule, inside its window | Turns on | Stays on until the window ends |
+| **Follow** schedule, outside its window | Stays off | Stays on, with a fresh timer if there is a timeout. Turns off if **Match the schedule after a restart** covers outside the window |
+| No **Follow** schedule | Stays off | Stays on, with a fresh timer if there is a timeout |
+
+Switching to the settings of a **Virtual Scheduled Light**:
+
+| The light is off | The light is on |
+|---|---|
+| Stays off, or turns on at [standby](#standby) if the settings now active have one | Stays on, with a fresh timer if the settings now active have a timeout. Those are the inside- or outside-schedule settings, by the new schedule's state. **At schedule end** is not applied, even when the old schedule was on and the new one is off |
+
+In both tables, the sensors of the new settings count as they do at startup. One that is occupied can turn the light on, or keep it on without a timer.
+
+- **A manual off** does not last through a switch to a **Follow** schedule inside its window, or to a standby: the light turns on. The exception is a light whose settings already followed that same schedule, or already had a standby on it. It stays off, unless **Match the schedule after a restart** in the new settings covers inside the window. Another schedule whose window starts at the same moment is not the same schedule.
+- **An auto-off hold and an [extended](#extending-the-timer) timer** carry over.
+- **During the off warning,** a light that is dimmed first gets back its brightness from before the warning, then does what the new settings say. One that has blinked fully off counts as off.
+- **At standby,** the light counts as on, at the standby brightness:
+
+| Switching at standby to | What the light does |
+|---|---|
+| The same schedule, with a standby | Goes to the new standby brightness |
+| Another schedule that is on, with a standby | Keeps the old standby brightness for a fresh timer, then goes to the new one |
+| A timeout, without a standby | Keeps the standby brightness for a fresh timer, then turns off |
+| **Follow**, outside its window, with **Match the schedule after a restart** covering that | Turns off |
+| **Follow**, inside its window, or no timeout | Stays dim, at the standby brightness, until the window ends or for good. Turn it on with the brightness you want |
+
+### Brightness, color and turn-on selection
+
+These stay the light's own unless the preset sets them, so lights that look different can share one preset. They are three groups: the auto-on brightness, the auto-on color (a color temperature or a color), and the turn-on selection (its entities, option and option source entity). For each group, the preset's is used if it has one, and otherwise the light's own:
+
+| The light's own settings | The preset | What fills a blank |
+|---|---|---|
+| Virtual Light | Virtual Light | The light's |
+| Virtual Light | Virtual Scheduled Light | The light's, both inside and outside the schedule |
+| Virtual Scheduled Light | Virtual Scheduled Light | Outside-schedule settings from the light's outside ones, inside from inside |
+| Virtual Scheduled Light | Virtual Light | The light's inside-schedule settings |
+
+A blank always means "use the light's". So a preset can give a light another auto-on brightness, but cannot take away the one it has.
+
+### Editing, renaming and deleting a settings preset
+
+- **Editing** applies at once to the lights that use the preset, as a switch does: one that is on gets a fresh timer. Lights that only offer it are left alone.
+- **Renaming** changes the option on every light that offers it. Lights that use the preset keep using it.
+- **Deleting** takes it off every light. Lights that used it go back to their own settings, and a light that offered no other preset loses its select entity.
+
 ## Virtual Remote
 
 Drives lights from the buttons of a remote control: a Lutron Pico, an IKEA Bilresa, a HomeKit or Z-Wave scene controller, or any remote whose buttons Home Assistant exposes as `event` entities with one of the click spellings listed below. One entry replaces the pile of hand-written `automation:` blocks that dispatch on button events: pick the target lights, then bind each button's single and/or double click to an action.
@@ -781,10 +882,10 @@ Deleting a virtual light removes it from every remote's target lights, like any 
 
 ## Devices
 
-Each virtual light and each occupancy sensor (plain or combined) has a Home Assistant device, which puts its entities on one page: a light with its Auto-off switch and Events entity, or a sensor with its Events entity. Illuminance sensors, schedule sensors and remotes have one entity each, and no device.
+Each virtual light and each occupancy sensor (plain or combined) has a Home Assistant device, which puts its entities on one page: a light with its Auto-off switch, its Events entity and, if it offers a [settings preset](#virtual-light-preset), its Settings Preset select entity, or a sensor with its Events entity. Illuminance sensors, schedule sensors and remotes have one entity each, and no device. A Virtual Light Preset has neither.
 
 - **Area:** a new device starts in the area of its real light or source sensor. With several of them, it gets an area only when all are in the same one. A group without an area counts as the lights or sensors in it. To change the area later, set it on the device, not on the light or sensor. All of the device's entities are in that area, except one with an area of its own.
-- **Actions and dashboards:** Home Assistant treats the Auto-off switch as a configuration entity and the Events entity as a diagnostic one. An action or trigger aimed at an area or a device leaves them out, so turning a whole room off leaves its Auto-off switches on. The dashboards that Home Assistant generates leave them out too, and a new Auto-off switch is not exposed to Assist by default. To use one of the two in an action, a trigger or a dashboard, pick the entity itself.
+- **Actions and dashboards:** Home Assistant treats the Auto-off switch and the Settings Preset select entity as configuration entities and the Events entity as a diagnostic one. An action or trigger aimed at an area or a device leaves them out, so turning a whole room off leaves its Auto-off switches on. The dashboards that Home Assistant generates leave them out too, and a new Auto-off switch or Settings Preset select entity is not exposed to Assist by default. To use one of them in an action, a trigger or a dashboard, pick the entity itself.
 - **Name:** the device has the name from the entry's form, and the light or sensor shows that name. To rename the light or sensor in Home Assistant, rename its device: the names of its other entities follow. A device that you renamed there keeps that name when the **Name** field changes.
 - **Updating from 2.2.0 or earlier:** the area of each light and occupancy sensor moves to its device once, at the first start, and so does a name that you gave it in Home Assistant. A light or sensor without an area stays without one.
 
@@ -798,7 +899,7 @@ Each virtual light and each occupancy sensor (plain or combined) has a Home Assi
   - **Colors partway through a fade:** a color is a step of that fade when it lies on the way from the previous color to the requested one, whether the light blends round the hue wheel or straight through RGB or CIE xy, which passes through paler colors between far-apart hues. A color that backs away from the request, or lies beside the way there, is a recolor.
 - Each virtual entity is its own config entry, so they can be created, edited, and deleted independently. A Virtual Remote mostly references button event entities and target lights; its only entity is the diagnostic Last Action sensor.
 - Deleting an entry removes references to its entities from the entries that survive it, so a light whose schedule sensor is deleted loses the reference instead of keeping a gate that can never open. References are stored as entity IDs, so an entity ID changed in Home Assistant is rewritten in every entry that uses it, for the same reason. A form left open meanwhile does not undo either: it rejects an entity deleted since it opened, and saves one whose entity ID changed under the new one.
-- The `turn_off_timeout >= occupancy_timeout` constraint is validated in both directions: creating/editing a light checks its occupancy sensor and maintain occupancy sensor (including through a combined sensor), and raising a sensor's occupancy timeout checks every light that depends on it.
+- The `turn_off_timeout >= occupancy_timeout` constraint is validated in both directions: creating/editing a light checks its occupancy sensor and maintain occupancy sensor (including through a combined sensor), and raising a sensor's occupancy timeout checks every light and Virtual Light Preset that depends on it.
 - Settings that no chosen light could apply are rejected at the form rather than stored and silently ignored: a transition when none of the lights can fade, a color temperature or a color when none can show one, a brightness when none of them dim (an effect brightness of `0` is exempt, since a blink fully off is sent as a plain turn-off, which every light can do). One capable light is enough (mixed groups are the point), and a light that hasn't reported its capabilities yet is never taken as proof, so the check can't reject a setting on incomplete information.
 - Reference graphs stay sane by construction:
   - an occupancy sensor can't wrap another MoLight occupancy sensor;

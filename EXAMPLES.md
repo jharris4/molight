@@ -7,7 +7,7 @@ MoLight is configured entirely from the UI, so these examples show the actual fi
 - Each example is a list of entries to create, in the order shown: a light can only reference a sensor that already exists.
 - For each entry, go to **Settings → Devices & Services → MoLight → Add entry → Create a single entity**, pick the type named in the entry's bold heading, and fill in the fields listed. The `# comments` explain the choices.
 - Fields that aren't listed keep their defaults. Some sit in collapsed sections of the form (**Advanced** on the sensor forms; **Turn-on & turn-off behavior**, **Off warning sequence** and **Advanced** on the light forms); expand a section to find its fields.
-- Every create form starts with a **Name**, which the entity ID derives from. All but the Virtual Remote's also offer an optional **Entity ID** field, the last one on the form that asks for the name, to pin the entity ID yourself.
+- Every create form starts with a **Name**, which the entity ID derives from. All but the Virtual Remote's and the Virtual Light Preset's also offer an optional **Entity ID** field, the last one on the form that asks for the name, to pin the entity ID yourself.
 - Entity IDs such as `light.hallway_real` stand for your own entities.
 
 The examples build on each other:
@@ -27,6 +27,7 @@ The examples build on each other:
 13. [Open-plan kitchen](#example-13-open-plan-kitchen-virtual-combined-occupancy-sensor): two motion sensors and an mmWave sensor merged into one occupancy signal
 14. [TV hold](#example-14-tv-hold-template-helper-as-a-keep-on-entity): a media player keeps the lights on through a Home Assistant Template helper
 15. [Porch light and the back door lock](#example-15-porch-light-and-the-back-door-lock-turn-on-and-turn-off-triggers): a lock turns the light on and off through Home Assistant triggers
+16. [Holiday decorations](#example-16-holiday-decorations-on-the-driveway-light-virtual-light-preset): a light that changes jobs for the season, switched over and back by an automation
 
 See [REFERENCE.md](REFERENCE.md) for the full field reference.
 
@@ -528,6 +529,65 @@ Each trigger field is Home Assistant's own trigger editor, as in an automation: 
 - Locking turns the light off straight away, as a manual off does: whatever was holding it, and the visit still in progress on the porch does not turn it back on. The next visit does. Locking while the light is off does nothing.
 - A trigger acts when it fires and holds nothing: the door staying unlocked does not keep the light on past its timer.
 - **Bedtime off:** a turn-off trigger on an entity that turns `on` when everyone is in bed, in each downstairs light, turns them all off, held or not. A decorative light in **Follow** mode with no sensors of its own stays off until its next schedule window, so nobody walking down at 2am brings it back.
+
+---
+
+### Example 16: Holiday decorations on the driveway light (Virtual Light Preset)
+
+Most of the year the driveway light comes on when someone is there and turns off 5 minutes after they leave. Over the holidays its outlet powers the decorations, which should be on from 17:00 to 23:00, whoever is there. A settings preset holds the settings for that, so switching over and back is one pick each way.
+
+**1. Virtual Schedule Sensor**
+
+```text
+Name:          Decorations Schedule            # → binary_sensor.decorations_schedule
+Window start:
+  Time:        17:00
+Window end:
+  Time:        23:00
+```
+
+**2. Virtual Light**, with its settings for the rest of the year
+
+```text
+Name:              Driveway                    # → light.driveway
+Lights to control: light.driveway_real
+Turn-off timeout:  300
+Occupancy sensor:  binary_sensor.driveway_occupancy  # a Virtual Occupancy Sensor, as in Example 2
+```
+
+**3. Virtual Light Preset**: leave **Kind of light** at Virtual Light and the next page, **Start from a light**, blank
+
+```text
+Name:              Decorative                  # the option to pick on the light
+Schedule sensor:   binary_sensor.decorations_schedule
+Schedule mode:     Follow                      # on at 17:00, off at 23:00
+```
+
+The preset has no occupancy sensor, so nobody walking past at 2am lights the decorations.
+
+**4. Offer the preset on the light**: open the **Configure** form of the Driveway entry and choose **Decorative** under **Settings presets**. The light now has `select.driveway_settings_preset`, with the options **Own settings** and **Decorative**. Pick one by hand, or let an automation do it.
+
+**5. An automation**, not a MoLight entry:
+
+```yaml
+triggers:
+  - trigger: time
+    at: "12:00:00"
+conditions:
+  - condition: template
+    value_template: "{{ (now().month, now().day) in [(12, 1), (1, 6)] }}"
+actions:
+  - action: select.select_option
+    target:
+      entity_id: select.driveway_settings_preset
+    data:
+      option: "{{ 'Decorative' if now().month == 12 else 'own_settings' }}"
+```
+
+- It switches on December 1 and back on January 6. If Home Assistant is down at noon on one of those days, pick the option by hand.
+- The light's own settings are never changed, so there is nothing to set up again in January.
+- Other lights can offer the same preset. Each keeps its own brightness, color and WLED preset, since this one leaves them blank.
+- The option is the preset's name: after renaming the preset, change the automation too.
 
 ---
 

@@ -21,19 +21,7 @@ records what should be built next, and what was asked for and answered another w
 
 ## Plan
 
-### 1. Virtual Light Presets
-
-Can share a release: the precedence rules do not change.
-
-- **Problem.** A light that changes jobs for a season, such as a driveway light whose outlet powers
-  holiday decorations, needs its schedule, timeout and sensors entered again, and once more to go
-  back.
-- **Design.** A new entry type, Virtual Light Preset, holds a complete set of a light's settings
-  without its name, lights and entity ID. A light lists the presets it offers, and a Settings Preset
-  select on its device switches between them and its own settings.
-- **Cost.** Mostly the forms, and keeping the references between entries right.
-
-### 2. Manual off holds until the room empties
+### 1. Manual off holds until the room empties
 
 Ships alone.
 
@@ -52,7 +40,7 @@ Ships alone.
 - **Cost.** It is an input to precedence rule 5, so matrix tests, an e2e run and a REFERENCE.md
   section.
 
-### 3. Home Assistant's Schedule helper as a schedule source
+### 2. Home Assistant's Schedule helper as a schedule source
 
 Can share a release: it does not touch the precedence rules.
 
@@ -62,7 +50,7 @@ Can share a release: it does not touch the precedence rules.
 - **Design.** Offer the `schedule` domain too: its state is on/off like a binary sensor, and its
   `next_event` gives `next_change`. The window logic is untouched.
 
-### 4. Coexist with Adaptive Lighting
+### 3. Coexist with Adaptive Lighting
 
 Ships alone.
 
@@ -76,7 +64,7 @@ Ships alone.
   stops adapting. Verify the failure with a test before designing.
 - **Cost.** It changes what a physical change does, so it ships alone with its own tests.
 
-### 5. Occupancy timeout Repairs check
+### 4. Occupancy timeout Repairs check
 
 - **Problem.** The README says everything downstream depends on the occupancy timeout and that
   MoLight cannot read it. Set too high, a short visit is classified as a false detection and is
@@ -97,7 +85,7 @@ Worth building if a user asks, not before.
   most delicate code here. Ships alone when it comes.
 - **Auto-on brightness and color read from entities.** The option-source pattern of the turn-on
   selection, applied to brightness and color, for lux-aware or custom curves. Adaptive Lighting with
-  item 4 covers time-of-day brightness without it.
+  item 3 covers time-of-day brightness without it.
 - **ISY buttons on a Virtual Remote.** One ISY button entity fires the same event for the top and the
   bottom of a paddle and tells them apart only by a `direction` attribute, so the form rejects it
   today. Binding a click per paddle half needs the remote to read that attribute.
@@ -121,7 +109,7 @@ Requests that existing virtual entities answer:
   a Template helper as a keep-on entity.
 - Off at a fixed time, after two hours on, or when something else happens (a lock locking, everyone
   in bed): a turn-off trigger (EXAMPLES.md, example 15).
-- Weekdays only: a workday sensor and a combined All schedule, until item 3 lands.
+- Weekdays only: a workday sensor and a combined All schedule, until item 2 lands.
 - One remote driving two rooms: two remote entries on different buttons of the same remote.
 - Different brightness per lamp from one trigger: two virtual lights sharing the sensors.
 - A notification or spoken warning before an automatic turn-off: an Event received trigger on the Events
@@ -131,11 +119,11 @@ Requests that existing virtual entities answer:
 
 - Vacation presence simulation.
 - YAML configuration.
-- Adaptive or circadian lighting computed by MoLight itself: Adaptive Lighting does it, and item 4
+- Adaptive or circadian lighting computed by MoLight itself: Adaptive Lighting does it, and item 3
   lets the two share a light.
 - Controlling `switch` entities directly: Home Assistant's Switch as X helper wraps one as a light.
 - A service to hold the timer: a Timer helper as a keep-on entity holds it, and "turn off and stay off"
-  is item 2.
+  is item 1.
 - An event when a timer is extended: `finishes_at` shows the new end, and an event type can never be
   removed once added. Worth another look if someone needs to know afterwards why a light stayed on, or
   wants an automation to react to it.
@@ -143,8 +131,8 @@ Requests that existing virtual entities answer:
   actions and no more; hold-to-dim doubles the per-integration event types re-checked on every Home
   Assistant bump, and the rest is one automation or a second remote entry.
 - A re-trigger cooldown after an automatic turn-off: the sensor's hold time means it has rarely cleared by
-  the time the person reaches the door; the manual-off case is item 2.
+  the time the person reaches the door; the manual-off case is item 1.
 - More than two settings sets on a Virtual Scheduled Light: two sets with combined schedules cover
   most requests, and Adaptive Lighting covers the rest.
-- Setup presets and an area wizard: Discover, bulk assignment and EXAMPLES.md cover them.
+- Ready-made setups and an area wizard: Discover, bulk assignment and EXAMPLES.md cover them.
 - Translations: community work, see CONTRIBUTING.md.
