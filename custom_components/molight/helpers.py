@@ -37,6 +37,7 @@ from .const import (
     CONF_AUTO_ON_RGB_COLOR,
     CONF_ENTITY_ID,
     CONF_ENTITY_TYPE,
+    CONF_ILLUMINANCE_SOURCE,
     CONF_INSIDE_SCHEDULE_SETTINGS,
     CONF_LIGHTS,
     CONF_MAINTAIN_SENSORS,
@@ -58,11 +59,14 @@ from .const import (
     DEFAULT_TURN_OFF_TIMEOUT,
     DEVICE_MODELS,
     DOMAIN,
+    ENTITY_TYPE_ILLUMINANCE,
     ENTITY_TYPE_LIGHT,
     ENTITY_TYPE_LIGHT_PRESET,
     ENTITY_TYPE_OCCUPANCY,
+    ENTITY_TYPE_REMOTE,
     ENTITY_TYPE_SCHEDULED_LIGHT,
     RELOAD_GRACE,
+    REMOTE_ACTION_FIELDS,
     SCHEDULE_DEFINITION_BINARY_SENSOR,
     SIGNAL_EVENT,
 )
@@ -211,12 +215,23 @@ def entry_device_info(entry: ConfigEntry) -> dr.DeviceInfo | None:
 
 
 def real_entity_ids(entry: ConfigEntry) -> list[str]:
-    """Return the real lights of a virtual light, or an occupancy sensor's sources."""
+    """Return the real entities that an entry works from; a schedule has none.
+
+    They are a virtual light's lights, a sensor's sources, or a remote's buttons.
+    """
     cfg = entry_settings(entry)
     if cfg[CONF_ENTITY_TYPE] in VIRTUAL_LIGHT_TYPES:
         return cfg.get(CONF_LIGHTS, [])
     if cfg[CONF_ENTITY_TYPE] == ENTITY_TYPE_OCCUPANCY:
         return [cfg[CONF_OCCUPANCY_SOURCE]]
+    if cfg[CONF_ENTITY_TYPE] == ENTITY_TYPE_ILLUMINANCE:
+        return [cfg[CONF_ILLUMINANCE_SOURCE]]
+    if cfg[CONF_ENTITY_TYPE] == ENTITY_TYPE_REMOTE:
+        return [
+            button
+            for single, double, _action in REMOTE_ACTION_FIELDS
+            for button in cfg.get(single, []) + cfg.get(double, [])
+        ]
     return cfg.get(CONF_TRIGGER_SENSORS, []) + cfg.get(CONF_MAINTAIN_SENSORS, [])
 
 

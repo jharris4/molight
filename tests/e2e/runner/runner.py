@@ -3271,6 +3271,8 @@ def verify_current_remote_after_restart(
         f"starting without a stale action after {restart_kind}",
         timeout=WAIT_TIMEOUT,
     )
+    if client.device_ids(REMOTE_LAST_ACTION) == [None]:
+        raise AssertionError("The remote's Last Action sensor is on no device")
     assert_state_stays(
         client,
         VIRTUAL_MULTI_LIGHT,

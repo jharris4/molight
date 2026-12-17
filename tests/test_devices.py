@@ -1,11 +1,13 @@
-"""The device that groups the entities of each light and occupancy sensor.
+"""The device of each light, sensor, schedule and remote, which groups its entities.
 
 An entry from a release without devices gains one at its first start, and the
 area of its light or sensor moves to it, as does a name that the user gave that
-entity. Home Assistant 2026.12 does not allow an entity named like its device to
-have an area of its own, and puts the device's name in front of the entity's.
+entity; a remote's Last Action sensor keeps its name. Home Assistant 2026.12 does
+not allow an entity named like its device to have an area of its own, and puts the
+device's name in front of the entity's.
 
-A new entry's device starts in the area of its real lights or source sensors.
+A new entry's device starts in the area of its real lights, source sensors or
+buttons. A schedule's starts without one.
 """
 
 from __future__ import annotations
@@ -30,7 +32,14 @@ from homeassistant.helpers.template import Template
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.molight import binary_sensor, event, helpers, light, switch
+from custom_components.molight import (
+    binary_sensor,
+    event,
+    helpers,
+    light,
+    sensor,
+    switch,
+)
 from custom_components.molight.config_flow import SECTION_ADVANCED
 from custom_components.molight.const import (
     AFFIX_TARGET_ENTITY_ID,
@@ -40,25 +49,35 @@ from custom_components.molight.const import (
     CONF_CONVERT_LIGHTS,
     CONF_ENTITY_ID,
     CONF_ENTITY_TYPE,
+    CONF_ILLUMINANCE_SOURCE,
+    CONF_ILLUMINANCE_THRESHOLD,
     CONF_LIGHTS,
     CONF_MAINTAIN_SENSORS,
     CONF_NAME,
     CONF_OCCUPANCY_SOURCE,
     CONF_OCCUPANCY_TIMEOUT,
+    CONF_OFF_BUTTONS_DOUBLE,
+    CONF_ON_BUTTONS_SINGLE,
+    CONF_SCHEDULE_DEFINITION,
     CONF_SCHEDULE_INPUTS,
+    CONF_SCHEDULE_SOURCE,
     CONF_SELECTED_ENTITIES,
     CONF_TARGET_LIGHTS,
+    CONF_TIME_WINDOWS,
     CONF_TRIGGER_SENSORS,
     CONF_TURN_OFF_TIMEOUT,
     DEVICE_MODELS,
     DOMAIN,
     ENTITY_TYPE_COMBINED_OCCUPANCY,
     ENTITY_TYPE_COMBINED_SCHEDULE,
+    ENTITY_TYPE_ILLUMINANCE,
     ENTITY_TYPE_LIGHT,
     ENTITY_TYPE_OCCUPANCY,
     ENTITY_TYPE_REMOTE,
+    ENTITY_TYPE_SCHEDULE,
     ENTITY_TYPE_SCHEDULED_LIGHT,
     PLATFORMS_BY_ENTITY_TYPE,
+    SCHEDULE_DEFINITION_BINARY_SENSOR,
     SCHEDULE_MODE_GATE_TURN_OFF,
 )
 from tests.conftest import (
@@ -85,13 +104,22 @@ KINDS = [
     ENTITY_TYPE_SCHEDULED_LIGHT,
     ENTITY_TYPE_OCCUPANCY,
     ENTITY_TYPE_COMBINED_OCCUPANCY,
+    ENTITY_TYPE_ILLUMINANCE,
+    ENTITY_TYPE_SCHEDULE,
+    ENTITY_TYPE_COMBINED_SCHEDULE,
+    ENTITY_TYPE_REMOTE,
 ]
+# The light or sensor of these has the device's name, and a real entity's area.
+NAMED_KINDS = [kind for kind in KINDS if kind != ENTITY_TYPE_REMOTE]
+REAL_KINDS = [kind for kind in KINDS if "schedule" not in kind or "light" in kind]
 LIGHT_IDS = {
     "light.hall": "Hall",
     "switch.hall_auto_off": "Hall Auto-off",
     "event.hall_events": "Hall Events",
 }
 SENSOR_IDS = {"binary_sensor.hall": "Hall", "event.hall_events": "Hall Events"}
+REMOTE_IDS = {"sensor.hall_last_action": "Hall Last Action"}
+WINDOWS = [{"start": {"time": "07:00"}, "end": {"time": "22:00"}}]
 
 
 def _entry(kind: str, name: str = NAME) -> MockConfigEntry:
@@ -100,16 +128,37 @@ def _entry(kind: str, name: str = NAME) -> MockConfigEntry:
     if kind == ENTITY_TYPE_SCHEDULED_LIGHT:
         return make_scheduled_light_entry(name=name)
     data: dict[str, Any] = {CONF_ENTITY_TYPE: kind, CONF_NAME: name}
-    if kind == ENTITY_TYPE_OCCUPANCY:
-        data |= {CONF_OCCUPANCY_SOURCE: "binary_sensor.pir", CONF_OCCUPANCY_TIMEOUT: 30}
-    else:
-        data |= {CONF_TRIGGER_SENSORS: ["binary_sensor.pir"]}
+    data |= {
+        ENTITY_TYPE_OCCUPANCY: {
+            CONF_OCCUPANCY_SOURCE: "binary_sensor.pir",
+            CONF_OCCUPANCY_TIMEOUT: 30,
+        },
+        ENTITY_TYPE_COMBINED_OCCUPANCY: {CONF_TRIGGER_SENSORS: ["binary_sensor.pir"]},
+        ENTITY_TYPE_ILLUMINANCE: {
+            CONF_ILLUMINANCE_SOURCE: "sensor.lux",
+            CONF_ILLUMINANCE_THRESHOLD: 10.0,
+        },
+        ENTITY_TYPE_SCHEDULE: {CONF_TIME_WINDOWS: WINDOWS},
+        ENTITY_TYPE_COMBINED_SCHEDULE: {
+            CONF_SCHEDULE_INPUTS: ["binary_sensor.settings_schedule"]
+        },
+        ENTITY_TYPE_REMOTE: {
+            CONF_ON_BUTTONS_SINGLE: ["event.button"],
+            CONF_TARGET_LIGHTS: ["light.real_1"],
+        },
+    }[kind]
     return MockConfigEntry(domain=DOMAIN, data=data)
 
 
 def _names(kind: str) -> dict[str, str]:
     """Return the friendly name of each of the entry's entities."""
-    return LIGHT_IDS if "light" in kind else SENSOR_IDS
+    if "light" in kind:
+        return LIGHT_IDS
+    if kind == ENTITY_TYPE_REMOTE:
+        return REMOTE_IDS
+    if "occupancy" in kind:
+        return SENSOR_IDS
+    return {"binary_sensor.hall": "Hall"}
 
 
 def _main(kind: str) -> str:
@@ -122,6 +171,8 @@ async def _home(hass: HomeAssistant) -> None:
     assert await async_setup_component(hass, "homeassistant", {})
     hass.states.async_set("light.real_1", "off")
     hass.states.async_set("binary_sensor.pir", "off")
+    hass.states.async_set("sensor.lux", "5")
+    hass.states.async_set("event.button", "unknown")
     hass.states.async_set("binary_sensor.settings_schedule", "off")
 
 
@@ -142,6 +193,10 @@ def _without_devices(patch: pytest.MonkeyPatch) -> None:
         (light.VirtualLight, ""),
         (binary_sensor.VirtualOccupancySensor, ""),
         (binary_sensor.VirtualCombinedOccupancySensor, ""),
+        (binary_sensor.VirtualIlluminanceSensor, ""),
+        (binary_sensor.VirtualScheduleSensor, ""),
+        (binary_sensor.VirtualCombinedScheduleSensor, ""),
+        (sensor.RemoteLastActionSensor, " Last Action"),
         (switch.AutoOffSwitch, " Auto-off"),
         (event.MoLightEvents, " Events"),
     ):
@@ -233,54 +288,13 @@ async def test_new_entry_groups_its_entities(hass: HomeAssistant, kind: str) -> 
         assert _registered(hass, entity_id).device_id == device.id
 
 
-def test_every_entry_with_several_entities_gets_a_device() -> None:
-    """Each platform adds one entity, so several platforms mean a device."""
-    assert set(DEVICE_MODELS) == {
-        kind
-        for kind, platforms in PLATFORMS_BY_ENTITY_TYPE.items()
-        if len(platforms) > 1
-    }
-
-
-async def test_entry_with_one_entity_gets_no_device(
-    hass: HomeAssistant,
-    illuminance_entry: MockConfigEntry,
-    schedule_entry: MockConfigEntry,
-    yard: str,
-) -> None:
-    """A schedule, illuminance sensor or remote keeps its own area, and no device."""
-    entries = [
-        illuminance_entry,
-        schedule_entry,
-        MockConfigEntry(
-            domain=DOMAIN,
-            data={
-                CONF_ENTITY_TYPE: ENTITY_TYPE_COMBINED_SCHEDULE,
-                CONF_NAME: "Both",
-                CONF_SCHEDULE_INPUTS: ["binary_sensor.test_schedule"],
-            },
-        ),
-        MockConfigEntry(
-            domain=DOMAIN,
-            data={
-                CONF_ENTITY_TYPE: ENTITY_TYPE_REMOTE,
-                CONF_NAME: "Pico",
-                CONF_TARGET_LIGHTS: ["light.real_1"],
-            },
-        ),
-    ]
-    hass.states.async_set("sensor.lux_1", "5")
-    await setup_entries(hass, *entries)
-    for entry in entries:
-        (entity_id,) = _friendly_names(hass, entry)
-        er.async_get(hass).async_update_entity(entity_id, area_id=yard)
-
-    await restart_entries(hass, *entries)
-
-    for entry in entries:
-        (entity_id,) = _friendly_names(hass, entry)
-        assert _devices(hass, entry) == []
-        assert _registered(hass, entity_id).area_id == yard
+def test_every_entry_with_an_entity_gets_a_device() -> None:
+    """Only a preset has no entities, and so no device."""
+    assert (
+        set(KINDS)
+        == set(DEVICE_MODELS)
+        == {kind for kind, platforms in PLATFORMS_BY_ENTITY_TYPE.items() if platforms}
+    )
 
 
 @pytest.mark.parametrize("restart", [True, False], ids=["restart", "reload"])
@@ -311,13 +325,14 @@ async def test_upgrade_moves_the_area_to_the_device(
     assert {_area(hass, entity_id) for entity_id in _names(kind)} == {yard}
     assert _entity_issues(hass) == []
     domain = main.split(".")[0]
-    assert _assist_finds(hass, name=NAME) == [main]
-    assert _assist_finds(hass, name=NAME, area_name="Front Yard") == [main]
+    name = _names(kind)[main]
+    assert _assist_finds(hass, name=name) == [main]
+    assert _assist_finds(hass, name=name, area_name="Front Yard") == [main]
     assert _assist_finds(hass, area_name="Front Yard", domains={domain}) == [main]
 
 
 @pytest.mark.parametrize("in_area", [True, False], ids=["area", "no area"])
-@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("kind", NAMED_KINDS)
 async def test_upgrade_moves_the_users_name_to_the_device(
     hass: HomeAssistant,
     monkeypatch: pytest.MonkeyPatch,
@@ -350,6 +365,30 @@ async def test_upgrade_moves_the_users_name_to_the_device(
             for entity_id, name in _names(kind).items()
         }
         assert _assist_finds(hass, name="Porch Lamp") == [main]
+        assert _entity_issues(hass) == []
+
+
+async def test_upgrade_leaves_a_renamed_last_action_sensor(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, yard: str
+) -> None:
+    """Its area moves and its name stays, with the device's in front on newer ones."""
+    entry = _entry(ENTITY_TYPE_REMOTE)
+    main = _main(ENTITY_TYPE_REMOTE)
+    await _set_up_without_device(hass, monkeypatch, entry)
+    er.async_get(hass).async_update_entity(main, name="Latest", area_id=yard)
+
+    for _ in range(2):
+        await restart_entries(hass, entry)
+        await settle(hass)
+
+        device = _device(hass, entry)
+        assert (device.name_by_user, device.area_id) == (None, yard)
+        reg_entry = _registered(hass, main)
+        assert (reg_entry.name, reg_entry.area_id) == ("Latest", None)
+        prefixed = hasattr(er, "async_get_full_entity_name")
+        assert _friendly_names(hass, entry) == {
+            main: "Hall Latest" if prefixed else "Latest"
+        }
         assert _entity_issues(hass) == []
 
 
@@ -434,7 +473,7 @@ async def test_upgrade_without_an_area(
     assert _entity_issues(hass) == []
 
 
-@pytest.mark.parametrize("kind", [ENTITY_TYPE_LIGHT, ENTITY_TYPE_OCCUPANCY])
+@pytest.mark.parametrize("kind", KINDS)
 async def test_upgrade_moves_the_area_of_a_disabled_entity(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, yard: str, kind: str
 ) -> None:
@@ -524,6 +563,24 @@ async def test_new_name_in_the_form_renames_the_device(hass: HomeAssistant) -> N
     device = _device(hass, entry)
     assert (device.name, device.name_by_user) == ("Attic", "Stairs")
     assert hass.states.get("light.hall").name == "Stairs"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_new_name_renames_every_kind(hass: HomeAssistant, kind: str) -> None:
+    """The entities follow the entry's name, and keep their entity IDs."""
+    entry = _entry(kind)
+    await setup_entries(hass, entry)
+
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.data, CONF_NAME: "Landing"}
+    )
+    await settle(hass)
+
+    assert _device(hass, entry).name == "Landing"
+    assert _friendly_names(hass, entry) == {
+        entity_id: name.replace(NAME, "Landing")
+        for entity_id, name in _names(kind).items()
+    }
 
 
 async def _convert(hass: HomeAssistant, direction: str) -> None:
@@ -647,6 +704,9 @@ async def test_wrapped_light_is_not_on_the_device_of_the_turn_on_selection(
     assert presets.selected == 1
 
 
+REAL_CLASSES = {"binary_sensor": "motion", "sensor": "illuminance", "event": "button"}
+
+
 def _real(
     hass: HomeAssistant,
     entity_id: str,
@@ -673,15 +733,19 @@ def _real(
         device_id=device.id,
         original_name=name or object_id,  # 2026.12 wants one for an own area
         suggested_object_id=object_id,
-        original_device_class="motion" if domain == "binary_sensor" else None,
+        original_device_class=REAL_CLASSES.get(domain),
     )
     assert reg_entry.entity_id == entity_id
     registry.async_update_entity(entity_id, area_id=area)
-    hass.states.async_set(entity_id, "off", {"friendly_name": name or object_id})
+    hass.states.async_set(
+        entity_id,
+        {"sensor": "5", "event": "unknown"}.get(domain, "off"),
+        {"friendly_name": name or object_id},
+    )
 
 
 def _wrapping(kind: str, *real: str) -> MockConfigEntry:
-    """Return an entry with these real lights or source sensors."""
+    """Return an entry with these real lights, source sensors or buttons."""
     if kind == ENTITY_TYPE_LIGHT:
         return make_light_entry(name=NAME, lights=list(real))
     if kind == ENTITY_TYPE_SCHEDULED_LIGHT:
@@ -690,6 +754,15 @@ def _wrapping(kind: str, *real: str) -> MockConfigEntry:
     if kind == ENTITY_TYPE_OCCUPANCY:
         (source,) = real
         data |= {CONF_OCCUPANCY_SOURCE: source, CONF_OCCUPANCY_TIMEOUT: 30}
+    elif kind == ENTITY_TYPE_ILLUMINANCE:
+        (source,) = real
+        data |= {CONF_ILLUMINANCE_SOURCE: source, CONF_ILLUMINANCE_THRESHOLD: 10.0}
+    elif kind == ENTITY_TYPE_REMOTE:
+        data |= {
+            CONF_ON_BUTTONS_SINGLE: list(real[:1]),
+            CONF_OFF_BUTTONS_DOUBLE: list(real[1:]),
+            CONF_TARGET_LIGHTS: ["light.real_1"],
+        }
     else:
         data |= {
             CONF_TRIGGER_SENSORS: list(real[:1]),
@@ -700,6 +773,9 @@ def _wrapping(kind: str, *real: str) -> MockConfigEntry:
 
 def _real_ids(kind: str, count: int) -> list[str]:
     domain = "light" if "light" in kind else "binary_sensor"
+    domain = {ENTITY_TYPE_ILLUMINANCE: "sensor", ENTITY_TYPE_REMOTE: "event"}.get(
+        kind, domain
+    )
     return [f"{domain}.source_{number}" for number in range(count)]
 
 
@@ -715,7 +791,7 @@ async def _device_area(hass: HomeAssistant, entry: MockConfigEntry) -> str | Non
     return area
 
 
-@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("kind", REAL_KINDS)
 @pytest.mark.parametrize("source", ["own", "own first", "device", "none", "gone"])
 async def test_new_entry_takes_the_area_of_its_real_entity(
     hass: HomeAssistant, yard: str, garage: str, kind: str, source: str
@@ -723,7 +799,7 @@ async def test_new_entry_takes_the_area_of_its_real_entity(
     """The real entity's own area, else its device's, and no area in an entity ID."""
     (real,) = _real_ids(kind, 1)
     if source == "gone":
-        hass.states.async_set(real, "off")
+        hass.states.async_set(real, "unknown")
     else:
         _real(
             hass,
@@ -772,7 +848,12 @@ async def test_real_light_on_a_child_device(hass: HomeAssistant, yard: str) -> N
 
 @pytest.mark.parametrize(
     "kind",
-    [ENTITY_TYPE_LIGHT, ENTITY_TYPE_SCHEDULED_LIGHT, ENTITY_TYPE_COMBINED_OCCUPANCY],
+    [
+        ENTITY_TYPE_LIGHT,
+        ENTITY_TYPE_SCHEDULED_LIGHT,
+        ENTITY_TYPE_COMBINED_OCCUPANCY,
+        ENTITY_TYPE_REMOTE,
+    ],
 )
 @pytest.mark.parametrize("last", ["same", "other", "none"])
 async def test_several_real_entities_must_share_their_area(
@@ -787,6 +868,33 @@ async def test_several_real_entities_must_share_their_area(
     area = await _device_area(hass, _wrapping(kind, first, second, third))
 
     assert area == (yard if last == "same" else None)
+
+
+async def test_new_schedule_has_no_area(hass: HomeAssistant, yard: str) -> None:
+    """The binary sensor it follows, or its input, is no real entity in a room."""
+    _real(hass, "binary_sensor.workday", yard)
+    followed = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
+            CONF_NAME: "Workday",
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_SOURCE: "binary_sensor.workday",
+        },
+    )
+    assert await _device_area(hass, followed) is None
+    (schedule,) = _friendly_names(hass, followed)
+    dr.async_get(hass).async_update_device(_device(hass, followed).id, area_id=yard)
+
+    combined = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_ENTITY_TYPE: ENTITY_TYPE_COMBINED_SCHEDULE,
+            CONF_NAME: "Both",
+            CONF_SCHEDULE_INPUTS: [schedule],
+        },
+    )
+    assert await _device_area(hass, combined) is None
 
 
 @pytest.mark.parametrize("last", ["same", "other", "none"])
@@ -874,8 +982,11 @@ async def test_virtual_entity_as_the_real_one(
     assert await _device_area(hass, outer) == area
 
 
+DISCOVERED = [ENTITY_TYPE_LIGHT, ENTITY_TYPE_OCCUPANCY, ENTITY_TYPE_ILLUMINANCE]
+
+
 @pytest.mark.parametrize("typed", [True, False], ids=["typed ID", "no typed ID"])
-@pytest.mark.parametrize("kind", [ENTITY_TYPE_LIGHT, ENTITY_TYPE_OCCUPANCY])
+@pytest.mark.parametrize("kind", DISCOVERED)
 async def test_discovery_gives_each_new_device_its_area(
     hass: HomeAssistant, yard: str, garage: str, kind: str, typed: bool
 ) -> None:
@@ -886,9 +997,7 @@ async def test_discovery_gives_each_new_device_its_area(
     ):
         _real(hass, real, device_area=area, name=name)
     is_light = kind == ENTITY_TYPE_LIGHT
-    result = await _reach_discovery_select(
-        hass, "discover_light" if is_light else "discover_occupancy"
-    )
+    result = await _reach_discovery_select(hass, f"discover_{kind}")
     flow = hass.config_entries.flow
     picked: dict[str, Any] = {CONF_SELECTED_ENTITIES: reals}
     if typed:
@@ -901,16 +1010,18 @@ async def test_discovery_gives_each_new_device_its_area(
         result["flow_id"],
         {**EMPTY_LIGHT_SECTIONS, CONF_TURN_OFF_TIMEOUT: 300}
         if is_light
-        else {SECTION_ADVANCED: {}},
+        else ({SECTION_ADVANCED: {}} if kind == ENTITY_TYPE_OCCUPANCY else {}),
     )
     assert result["reason"] == "discovery_done"
     await settle(hass)
 
     prefix = "virtual_" if typed else ""
     main = "light" if is_light else "binary_sensor"
-    companions = {"light.{}", "switch.{}_auto_off", "event.{}_events"}
-    if not is_light:
-        companions = {"binary_sensor.{}", "event.{}_events"}
+    companions = {
+        ENTITY_TYPE_LIGHT: {"light.{}", "switch.{}_auto_off", "event.{}_events"},
+        ENTITY_TYPE_OCCUPANCY: {"binary_sensor.{}", "event.{}_events"},
+        ENTITY_TYPE_ILLUMINANCE: {"binary_sensor.{}"},
+    }[kind]
     entries = {e.title: e for e in hass.config_entries.async_entries(DOMAIN)}
     assert set(entries) == {"Desk", "Shelf", "Stove"}
     for name, area in (("Desk", yard), ("Shelf", garage), ("Stove", None)):
@@ -924,7 +1035,7 @@ async def test_discovery_gives_each_new_device_its_area(
 
 
 @pytest.mark.parametrize("typed", [True, False], ids=["typed ID", "no typed ID"])
-@pytest.mark.parametrize("kind", [ENTITY_TYPE_LIGHT, ENTITY_TYPE_OCCUPANCY])
+@pytest.mark.parametrize("kind", DISCOVERED)
 async def test_single_form_gives_the_new_device_its_area(
     hass: HomeAssistant, yard: str, kind: str, typed: bool
 ) -> None:
@@ -944,8 +1055,10 @@ async def test_single_form_gives_the_new_device_its_area(
             CONF_LIGHTS: [real],
             CONF_TURN_OFF_TIMEOUT: 60,
         }
-    else:
+    elif kind == ENTITY_TYPE_OCCUPANCY:
         form |= {CONF_OCCUPANCY_SOURCE: real, CONF_OCCUPANCY_TIMEOUT: 60}
+    else:
+        form |= {CONF_ILLUMINANCE_SOURCE: real, CONF_ILLUMINANCE_THRESHOLD: 10.0}
     result = await flow.async_configure(result["flow_id"], form)
 
     entry = result["result"]
@@ -957,7 +1070,7 @@ async def test_single_form_gives_the_new_device_its_area(
     }
 
 
-@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("kind", REAL_KINDS)
 async def test_upgrade_takes_no_area_from_the_real_entity(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, yard: str, kind: str
 ) -> None:
@@ -1019,11 +1132,18 @@ async def test_area_that_the_user_removed_stays_removed(
 async def test_entity_categories(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, kind: str, upgraded: bool
 ) -> None:
-    """Auto-off is a setting and Events says what happened, after an update too."""
+    """Auto-off is a setting; Events and Last Action say what happened.
+
+    An entity from before the categories gets its own at the update.
+    """
     entry = _entry(kind)
     if upgraded:
         with monkeypatch.context() as patch:
-            for cls in (switch.AutoOffSwitch, event.MoLightEvents):
+            for cls in (
+                switch.AutoOffSwitch,
+                event.MoLightEvents,
+                sensor.RemoteLastActionSensor,
+            ):
                 patch.setattr(cls, "_attr_entity_category", None)
             await _set_up_without_device(hass, patch, entry)
             assert {_registered(hass, e).entity_category for e in _names(kind)} == {
@@ -1037,6 +1157,7 @@ async def test_entity_categories(
     expected = {
         "switch": EntityCategory.CONFIG,
         "event": EntityCategory.DIAGNOSTIC,
+        "sensor": EntityCategory.DIAGNOSTIC,
     }
     for entity_id in _names(kind):
         reg_entry = _registered(hass, entity_id)

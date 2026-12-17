@@ -2286,7 +2286,8 @@ async def test_saved_window_that_never_opens_is_logged_at_setup(
     with caplog.at_level(logging.WARNING):
         await _setup(hass, entry)
     assert hass.states.get(NIGHT).state == "off"
-    assert ("never opens" in caplog.text) is warned
+    logged = f"Schedule {entry.data[CONF_NAME]} has a window that never opens"
+    assert (logged in caplog.text) is warned
     assert molight_issues(hass, entry.entry_id) == (
         {"schedule_window_never_opens": {"entity": NIGHT}} if warned else {}
     )

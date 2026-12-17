@@ -25,11 +25,10 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import (
     CONF_ENTITY_TYPE,
-    CONF_NAME,
     ENTITY_TYPE_REMOTE,
     SIGNAL_REMOTE_ACTION,
 )
-from .helpers import entry_settings
+from .helpers import entry_device_info
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -52,14 +51,15 @@ class RemoteLastActionSensor(SensorEntity):
 
     _attr_should_poll = False
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_has_entity_name = True
+    _attr_name = "Last Action"
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Initialize the Last Action sensor."""
         self.hass = hass
         self._entry_id = entry.entry_id
-        cfg = entry_settings(entry)
-        self._attr_name = f"{cfg[CONF_NAME]} Last Action"
         self._attr_unique_id = f"{entry.entry_id}_last_action"
+        self._attr_device_info = entry_device_info(entry)
         self._attr_native_value = None
         self._attrs: dict[str, Any] = {}
 

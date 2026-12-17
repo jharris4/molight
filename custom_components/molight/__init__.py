@@ -516,13 +516,14 @@ def _picker_platform(hass: HomeAssistant, entry: ConfigEntry) -> list[str]:
 
 @callback
 def _prepare_device(hass: HomeAssistant, entry: ConfigEntry) -> str | None:
-    """Create the entry's device; a joining light or sensor hands it its area and name.
+    """Create the entry's device; the entity that joins it hands it its area and name.
 
     Returns the ID of the device of a new entry, and None for any other.
 
     Home Assistant 2026.12 does not allow an entity named like its device to
     have an area of its own, and puts the device's name in front of a name that
-    the user gave the entity.
+    the user gave the entity. A remote's Last Action sensor is not named like its
+    device, so it hands over only its area.
     """
     fields = device_fields(entry)
     if fields is None:
@@ -535,19 +536,27 @@ def _prepare_device(hass: HomeAssistant, entry: ConfigEntry) -> str | None:
         devices, entry.entry_id
     )
     device = devices.async_get_or_create(config_entry_id=entry.entry_id, **fields)
+    last_action = f"{entry.entry_id}_last_action"
     for reg_entry in reg_entries:
         if (
-            reg_entry.unique_id != entry.entry_id  # the Auto-off switch or Events
+            # Not the Auto-off switch, Events or the picker.
+            reg_entry.unique_id not in (entry.entry_id, last_action)
             or reg_entry.device_id == device.id
         ):
             continue
+        named_like_device = reg_entry.unique_id == entry.entry_id
+        name = reg_entry.name if named_like_device else None
         # A device that MoLight 2.2.0 left behind may have older ones.
         devices.async_update_device(
             device.id,
             area_id=reg_entry.area_id or device.area_id,
-            name_by_user=reg_entry.name or device.name_by_user,
+            name_by_user=name or device.name_by_user,
         )
-        registry.async_update_entity(reg_entry.entity_id, area_id=None, name=None)
+        registry.async_update_entity(
+            reg_entry.entity_id,
+            area_id=None,
+            name=None if named_like_device else reg_entry.name,
+        )
     return device.id if new else None
 
 

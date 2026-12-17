@@ -51,12 +51,16 @@ PLATFORMS_BY_ENTITY_TYPE = {
     ENTITY_TYPE_LIGHT_PRESET: [],
 }
 
-# The entity types with more than one entity, which get a device, and its model.
+# The model of each entity type's device. A preset has no entities, and no device.
 DEVICE_MODELS = {
     ENTITY_TYPE_OCCUPANCY: "Virtual Occupancy Sensor",
     ENTITY_TYPE_COMBINED_OCCUPANCY: "Virtual Combined Occupancy Sensor",
+    ENTITY_TYPE_ILLUMINANCE: "Virtual Illuminance Sensor",
+    ENTITY_TYPE_SCHEDULE: "Virtual Schedule Sensor",
+    ENTITY_TYPE_COMBINED_SCHEDULE: "Virtual Combined Schedule Sensor",
     ENTITY_TYPE_LIGHT: "Virtual Light",
     ENTITY_TYPE_SCHEDULED_LIGHT: "Virtual Scheduled Light",
+    ENTITY_TYPE_REMOTE: "Virtual Remote",
 }
 
 # --- Shared entry settings keys ---

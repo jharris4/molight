@@ -1142,6 +1142,8 @@ class VirtualIlluminanceSensor(BinarySensorEntity, EntityIdFollowingRestoreEntit
     """
 
     _attr_device_class = "light"
+    _attr_has_entity_name = True
+    _attr_name = None  # the device's name
     _attr_should_poll = False
     _unrecorded_attributes = frozenset({"source_entity"})
 
@@ -1149,8 +1151,8 @@ class VirtualIlluminanceSensor(BinarySensorEntity, EntityIdFollowingRestoreEntit
         """Initialize the virtual illuminance sensor."""
         self.hass = hass
         cfg = entry_settings(entry)
-        self._attr_name = cfg[CONF_NAME]
         self._attr_unique_id = entry.entry_id
+        self._attr_device_info = entry_device_info(entry)
 
         self._source_entity: str = cfg[CONF_ILLUMINANCE_SOURCE]
         self._threshold: float = float(
@@ -1527,15 +1529,18 @@ class VirtualScheduleSensor(BinarySensorEntity, EntityIdFollowingRestoreEntity):
     lights in follow mode use it as a marker for restart catch-up.
     """
 
+    _attr_has_entity_name = True
+    _attr_name = None  # the device's name
     _attr_should_poll = False
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Initialize the virtual schedule sensor."""
         self.hass = hass
         cfg = entry_settings(entry)
-        self._attr_name = cfg[CONF_NAME]
         self._attr_unique_id = entry.entry_id
+        self._attr_device_info = entry_device_info(entry)
         self._entry_id = entry.entry_id
+        self._name: str = cfg[CONF_NAME]
 
         self._definition = cfg.get(CONF_SCHEDULE_DEFINITION, SCHEDULE_DEFINITION_TIME)
         self._source: str | None = cfg.get(CONF_SCHEDULE_SOURCE)
@@ -1635,7 +1640,7 @@ class VirtualScheduleSensor(BinarySensorEntity, EntityIdFollowingRestoreEntity):
             _LOGGER.warning(
                 "Schedule %s has a window that never opens at this home "
                 "location: its end always comes before its start",
-                self._attr_name,
+                self._name,
             )
             self._windows_issue = async_raise_issue(
                 self.hass,
@@ -2171,6 +2176,8 @@ class VirtualCombinedScheduleSensor(BinarySensorEntity, EntityIdFollowingRestore
     so overlapping or back-to-back inputs read as one window to Follow mode.
     """
 
+    _attr_has_entity_name = True
+    _attr_name = None  # the device's name
     _attr_should_poll = False
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -2178,8 +2185,8 @@ class VirtualCombinedScheduleSensor(BinarySensorEntity, EntityIdFollowingRestore
         self.hass = hass
         self._cfg = entry_settings(entry)
         self._entry_id = entry.entry_id
-        self._attr_name = self._cfg[CONF_NAME]
         self._attr_unique_id = entry.entry_id
+        self._attr_device_info = entry_device_info(entry)
         self._attr_is_on = False
         self._root = _ScheduleNode("combined")
         self._virtual_schedule_sensors: list[str] = []

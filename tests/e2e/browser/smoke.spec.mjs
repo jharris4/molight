@@ -294,7 +294,7 @@ async function finishCreated(page, name) {
   await finishDialog(page);
 }
 
-// A light or occupancy sensor has a device, whose name and area the last page offers.
+// Every entry but a preset has a device, whose name and area the last page offers.
 async function finishCreatedDevice(page, name) {
   await expect(page.getByRole("textbox", { name: "Device name" })).toHaveAttribute("placeholder", name);
   await finishDialog(page);
@@ -391,7 +391,7 @@ test("create a remote through its form", async ({ page }) => {
   const turnOn = await sectionPanel(page, "Turn on");
   await pickEntity(page, turnOn, "Single-click buttons", "E2E Button");
   await submit(page);
-  await finishCreated(page, "Browser Remote");
+  await finishCreatedDevice(page, "Browser Remote");
   const sensor = await entityState(page, "sensor.browser_remote_last_action");
   expect(sensor.state).toBe("unknown");
 });
