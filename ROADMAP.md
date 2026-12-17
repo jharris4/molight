@@ -75,6 +75,16 @@ Ships alone.
   issue names both. Diagnostic only.
 - **Cost.** No state-machine change; a sensor test and a README line.
 
+### 5. The settings preset in use, as an attribute of the light
+
+Can share a release: it does not touch the precedence rules.
+
+- **Problem.** Only the Settings Preset select entity says which Virtual Light Preset a light uses.
+  A dashboard row for the light has to find that entity first, and the light's own attributes do not
+  say why it follows other settings than those in its form.
+- **Design.** A `settings_preset` attribute on the light: the name of the preset in use, null while
+  the light uses its own settings. It sits with the other setup attributes and is not recorded.
+
 ## Waiting for a request
 
 Worth building if a user asks, not before.
