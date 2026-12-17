@@ -463,6 +463,7 @@ from .helpers import (
     lights_support_brightness,
     lights_support_transition,
     match_option,
+    reloading_picker_option,
     same_entity,
     send_event,
     suggested_entity_id,
@@ -6405,14 +6406,14 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         candidates: list[tuple[str, str]] = []
         if self._turn_on_selection_source_entity:
             source_state = self.hass.states.get(self._turn_on_selection_source_entity)
-            if source_state is not None and source_state.state not in (
-                STATE_UNAVAILABLE,
-                STATE_UNKNOWN,
-                "",
-            ):
-                candidates.append(
-                    (source_state.state, self._turn_on_selection_source_entity)
+            option = source_state.state if source_state is not None else None
+            if option == STATE_UNAVAILABLE:
+                # A light that turns on as it reloads does so before its picker is back.
+                option = reloading_picker_option(
+                    self.hass, self._turn_on_selection_source_entity
                 )
+            if option not in (None, STATE_UNKNOWN, ""):
+                candidates.append((option, self._turn_on_selection_source_entity))
         if self._turn_on_selection_option:
             candidates.append((self._turn_on_selection_option, "fixed"))
 

@@ -41,6 +41,8 @@ from custom_components.molight.const import (
     CONF_AUTO_ON_BRIGHTNESS,
     CONF_AUTO_ON_COLOR_TEMP,
     CONF_AUTO_ON_RGB_COLOR,
+    CONF_DOOR_MODE,
+    CONF_DOOR_SENSOR,
     CONF_EFFECT_BRIGHTNESS,
     CONF_EFFECT_DURATION,
     CONF_ENTITY_ID,
@@ -64,6 +66,7 @@ from custom_components.molight.const import (
     CONF_TURN_OFF_TRIGGERS,
     CONF_TURN_ON_SELECTION_ENTITIES,
     CONF_TURN_ON_SELECTION_OPTION,
+    CONF_TURN_ON_SELECTION_SOURCE_ENTITY,
     CONF_TURN_ON_TRIGGERS,
     CONF_WARN_BRIGHTNESS,
     CONF_WARN_DURATION,
@@ -71,6 +74,7 @@ from custom_components.molight.const import (
     CONFIG_ENTRY_VERSION,
     DEVICE_MODELS,
     DOMAIN,
+    DOOR_MODE_OPEN_CLOSE,
     ENTITY_TYPE_LIGHT,
     ENTITY_TYPE_LIGHT_PRESET,
     ENTITY_TYPE_OCCUPANCY,
@@ -93,6 +97,7 @@ from tests.conftest import (
     settle,
     setup_entries,
 )
+from tests.events import record_events
 from tests.real_entities import RealLight, RealSelect, add_real
 from tests.test_config_flow import (
     EMPTY_INSIDE_LIGHT_SECTIONS,
@@ -209,9 +214,9 @@ async def _pick(hass: HomeAssistant, option: str, picker: str = PICKER) -> None:
     await settle(hass)
 
 
-async def _turn(hass: HomeAssistant, service: str) -> None:
+async def _turn(hass: HomeAssistant, service: str, entity_id: str = LIGHT) -> None:
     await hass.services.async_call(
-        "light", service, {"entity_id": LIGHT}, blocking=True
+        "light", service, {"entity_id": entity_id}, blocking=True
     )
     await settle(hass)
 
@@ -1018,6 +1023,165 @@ async def test_a_presets_own_look_wins_group_by_group(
     light = _light(preset, lights=["light.color"], **BRIGHT)
 
     assert await _look_shown(hass, preset, light) == {**SHOWN_BRIGHT, **changed}
+
+
+# ----------------------------------------------------------------------
+# A picker as the option source entity of the turn-on selection
+# ----------------------------------------------------------------------
+
+YARD = "light.yard"
+YARD_PICKER = "select.yard_settings_preset"
+
+
+class _Strip(RealSelect):
+    """A WLED strip's own select, with a preset named like one of MoLight's."""
+
+    _attr_options = ["RWG Chase", "Decorative"]  # noqa: RUF012
+
+    def __init__(self) -> None:
+        super().__init__("wled", "None yet")
+
+    def reset(self) -> None:
+        self._attr_current_option = "None yet"
+        self.async_write_ha_state()
+
+
+def _reads(picker: str = PICKER) -> dict[str, Any]:
+    """Return a turn-on selection that copies what is chosen in a picker."""
+    return {
+        CONF_TURN_ON_SELECTION_ENTITIES: ["select.wled"],
+        CONF_TURN_ON_SELECTION_OPTION: "RWG Chase",
+        CONF_TURN_ON_SELECTION_SOURCE_ENTITY: picker,
+    }
+
+
+def _selected(hass: HomeAssistant, entity_id: str = LIGHT) -> tuple[str | None, ...]:
+    """Return on/off, the strip's option, and the source it was applied from."""
+    state = hass.states.get(entity_id)
+    return (
+        state.state,
+        hass.states.get("select.wled").state,
+        state.attributes["last_turn_on_selection_source"],
+    )
+
+
+# What turns the light on as it loads on the preset's settings.
+LIT_BY = {
+    "follow": (ENTITY_TYPE_LIGHT, _follow()),
+    "occupancy": (ENTITY_TYPE_LIGHT, {**TIMER, CONF_OCCUPANCY_SENSOR: MOTION}),
+    "door": (
+        ENTITY_TYPE_LIGHT,
+        {**TIMER, CONF_DOOR_SENSOR: MOTION, CONF_DOOR_MODE: DOOR_MODE_OPEN_CLOSE},
+    ),
+    "standby": (
+        ENTITY_TYPE_SCHEDULED_LIGHT,
+        _by_schedule(
+            DECO, inside={CONF_TURN_OFF_TIMEOUT: 60, CONF_STANDBY_BRIGHTNESS: 20}
+        ),
+    ),
+}
+
+
+@pytest.mark.parametrize("lit_by", list(LIT_BY))
+async def test_a_pick_that_turns_the_light_on_reads_the_lights_own_picker(
+    hass: HomeAssistant, lit_by: str
+) -> None:
+    """The picker itself is unavailable while the light reloads on the preset."""
+    kind, settings = LIT_BY[lit_by]
+    _schedule(hass, DECO, on=True)
+    hass.states.async_set(MOTION, "on")
+    await add_real(hass, _Strip())
+    preset = _preset(kind=kind, **settings)
+    await _start(hass, preset, _light(preset, **_reads()))
+    records = record_events(hass, "event.hall_events")
+
+    await _pick(hass, "Decorative")
+
+    assert _selected(hass) == ("on", "Decorative", PICKER)
+    assert [r["selection"] for r in records if r["event_type"] == "turned_on"] == [
+        "Decorative"
+    ]
+
+
+@pytest.mark.parametrize(
+    "how", ["edited preset", "saved form", "reload", "enabled", "restart"]
+)
+async def test_a_load_that_turns_the_light_on_reads_the_lights_own_picker(
+    hass: HomeAssistant, how: str
+) -> None:
+    strip = _Strip()
+    await add_real(hass, strip)
+    preset = _preset(**_follow(match=MATCH_SCHEDULE_AFTER_RESTART_INSIDE))
+    light = _light(preset, **_reads())
+    await _start(hass, preset, light)
+    await _pick(hass, "Decorative")
+    _schedule(hass, DECO, on=True)
+    await settle(hass)
+    await _turn(hass, "turn_off")
+    strip.reset()
+
+    if how == "edited preset":
+        await _edit(hass, preset, **{CONF_AUTO_ON_BRIGHTNESS: 40})
+    elif how == "saved form":
+        await _edit(hass, light, **{CONF_TURN_OFF_TIMEOUT: 90})
+    elif how == "reload":
+        assert await hass.config_entries.async_reload(light.entry_id)
+    elif how == "enabled":
+        for disabled_by in (ConfigEntryDisabler.USER, None):
+            await hass.config_entries.async_set_disabled_by(light.entry_id, disabled_by)
+            await settle(hass)
+    else:
+        await restart_entries(hass, preset, light)
+    await settle(hass)
+
+    assert _selected(hass) == ("on", "Decorative", PICKER)
+
+
+@pytest.mark.parametrize("how", ["picked one after the other", "edited preset"])
+async def test_a_light_reads_the_picker_of_a_light_that_is_reloading(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    """The yard's strip follows the hall's picker, and the hall is slow to load."""
+    strip = _Strip()
+    await add_real(hass, strip, RealLight("real_2"))
+    preset = _preset(**_follow(match=MATCH_SCHEDULE_AFTER_RESTART_INSIDE))
+    hall = _light(preset)
+    yard = _light(preset, name="Yard", lights=["light.real_2"], **_reads())
+    await _start(hass, preset, hall, yard)
+    if how == "edited preset":
+        await _pick(hass, "Decorative")
+        await _pick(hass, "Decorative", YARD_PICKER)
+    _schedule(hass, DECO, on=True)
+    await settle(hass)
+    if how == "edited preset":
+        await _turn(hass, "turn_off", YARD)
+        strip.reset()
+    added = light_platform.VirtualLight.async_added_to_hass
+    gate = asyncio.Event()
+
+    async def _slow_hall(self: Any) -> None:
+        if self.unique_id == hall.entry_id:
+            await gate.wait()
+        await added(self)
+
+    monkeypatch.setattr(light_platform.VirtualLight, "async_added_to_hass", _slow_hall)
+    if how == "edited preset":
+        hass.config_entries.async_update_entry(
+            preset, options={**preset.data, CONF_AUTO_ON_BRIGHTNESS: 40}
+        )
+    else:
+        for picker in (PICKER, YARD_PICKER):
+            await hass.services.async_call(
+                "select", "select_option", {"entity_id": picker, "option": "Decorative"}
+            )
+    for _ in range(100):
+        await asyncio.sleep(0)
+    hall_state, selected = hall.state, _selected(hass, YARD)
+    gate.set()
+    await settle(hass)
+
+    assert hall_state is ConfigEntryState.SETUP_IN_PROGRESS
+    assert selected == ("on", "Decorative", PICKER)
 
 
 # ----------------------------------------------------------------------

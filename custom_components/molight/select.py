@@ -27,11 +27,11 @@ from .const import (
 )
 from .helpers import (
     VIRTUAL_LIGHT_TYPES,
-    chosen_preset,
     entry_device_info,
     entry_settings,
     offered_presets,
     settings_as_options,
+    settings_preset_option,
     suggested_entity_id,
 )
 
@@ -103,8 +103,7 @@ class SettingsPresetSelect(SelectEntity):
     @property
     def current_option(self) -> str:
         """Return the name of the chosen preset."""
-        preset = chosen_preset(self.hass, self._entry)
-        return OPTION_OWN_SETTINGS if preset is None else _name(preset)
+        return settings_preset_option(self.hass, self._entry)
 
     async def async_select_option(self, option: str) -> None:
         """Store the choice, and return once the light has reloaded on it."""

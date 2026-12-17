@@ -65,6 +65,7 @@ from .const import (
     ENTITY_TYPE_OCCUPANCY,
     ENTITY_TYPE_REMOTE,
     ENTITY_TYPE_SCHEDULED_LIGHT,
+    OPTION_OWN_SETTINGS,
     RELOAD_GRACE,
     REMOTE_ACTION_FIELDS,
     SCHEDULE_DEFINITION_BINARY_SENSOR,
@@ -144,6 +145,24 @@ def chosen_preset(hass: HomeAssistant, entry: ConfigEntry) -> ConfigEntry | None
     """Return the preset a light is using, or None for its own settings."""
     chosen = entry_settings(entry).get(CONF_SETTINGS_PRESET)
     return next((p for p in offered_presets(hass, entry) if p.entry_id == chosen), None)
+
+
+def settings_preset_option(hass: HomeAssistant, entry: ConfigEntry) -> str:
+    """Return the option that a light's Settings Preset picker shows."""
+    preset = chosen_preset(hass, entry)
+    return OPTION_OWN_SETTINGS if preset is None else entry_settings(preset)[CONF_NAME]
+
+
+def reloading_picker_option(hass: HomeAssistant, entity_id: str) -> str | None:
+    """Return what an unavailable Settings Preset picker shows once it is back.
+
+    None for any other entity.
+    """
+    picker = er.async_get(hass).async_get(entity_id)
+    if picker is None or (picker.domain, picker.platform) != ("select", DOMAIN):
+        return None
+    entry = hass.config_entries.async_get_entry(picker.config_entry_id)
+    return None if entry is None else settings_preset_option(hass, entry)
 
 
 def lights_offering(hass: HomeAssistant, preset: ConfigEntry) -> list[ConfigEntry]:
