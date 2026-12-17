@@ -153,6 +153,8 @@ REMOTE_LAST_ACTION = "sensor.e2e_remote_last_action"
 PRESET_REMOTE_LAST_ACTION = "sensor.e2e_preset_remote_last_action"
 PARK_LIGHT = "light.e2e_park"
 LISTED_LIGHT = "light.e2e_listed"
+PRESET_LIGHT = "light.e2e_preset_user"
+SETTINGS_PRESET_SELECT = "select.e2e_preset_user_settings_preset"
 PARK_SCHEDULE = "binary_sensor.e2e_park_schedule"
 PARK_SCHEDULED_LIGHT = "light.e2e_park_scheduled"
 FADE_LIGHT = "light.e2e_fade"
@@ -509,6 +511,12 @@ class HomeAssistantClient:
             "molight_testbed",
             "park_select",
             {"entity_id": entity_id, "parked": parked},
+        )
+
+    def slow_virtual_lights(self, seconds: float) -> None:
+        """Make MoLight's virtual lights take this long to load; 0 ends it."""
+        self.call_service(
+            "molight_testbed", "slow_virtual_lights", {"seconds": seconds}
         )
 
     def set_device(self, entity_ids: list[str], device: str | None) -> None:
@@ -9894,6 +9902,175 @@ def run_listed_selects_scenario(client: HomeAssistantClient) -> None:
     print("PASS: an option goes to the listed select entity that offers it")
 
 
+def create_light_preset(
+    client: HomeAssistantClient, name: str, settings: dict[str, Any]
+) -> str:
+    """Create a Virtual Light Preset that holds a regular Virtual Light's settings."""
+    result = start_create(client, "light_preset")
+    expect_step(result, "light_preset")
+    result = client.continue_flow(result, {"preset_type": "light"})
+    # Only asked when there is a light to start from.
+    if result.get("step_id") == "preset_start":
+        result = client.continue_flow(result, {})
+    expect_step(result, "preset_light")
+    result = client.continue_flow(
+        result, {"name": name, **EMPTY_LIGHT_SECTIONS, **settings}
+    )
+    return finish_creation(result, f"Virtual Light Preset {name}")
+
+
+def pick_settings(client: HomeAssistantClient, option: str) -> None:
+    """Pick an option of the light's Settings Preset select entity."""
+    client.call_service(
+        "select",
+        "select_option",
+        {"entity_id": SETTINGS_PRESET_SELECT, "option": option},
+    )
+
+
+def expect_preset_light(
+    client: HomeAssistantClient,
+    option: str,
+    stage: str,
+    timeout: int | None,
+    **attributes: Any,
+) -> None:
+    """Wait for the light to be on with this option picked and this timer, or none."""
+
+    def matches(state: dict[str, Any]) -> bool:
+        shown = state["attributes"]
+        finishes_at = parse_ts(shown.get("finishes_at"))
+        if timeout is None or finishes_at is None:
+            timer = timeout is None and finishes_at is None
+        else:
+            # Far less than the timeouts of the settings differ by.
+            left = (finishes_at - datetime.now(UTC)).total_seconds()
+            timer = timeout - 30 < left <= timeout + 1
+        return (
+            state["state"] == "on"
+            and shown.get("molight_state") == stage
+            and timer
+            and all(shown.get(key) == value for key, value in attributes.items())
+        )
+
+    client.wait_state(
+        PRESET_LIGHT, matches, f"{stage} with a timer of {timeout} s and {attributes}"
+    )
+    client.wait_state(RAW_MULTI_DIMMER, lambda state: state["state"] == "on", "on")
+    client.wait_state(
+        SETTINGS_PRESET_SELECT, lambda state: state["state"] == option, option
+    )
+
+
+def run_settings_preset_scenarios(client: HomeAssistantClient) -> None:
+    """A light switches to a settings preset and back, with the forms as made."""
+    schedule_id = create_virtual_schedule(
+        client, "E2E End Schedule", "e2e_end_schedule", source=RAW_REMOVAL_MOTION
+    )
+    set_end_schedule(client, False)
+    settings: dict[str, Any] = {
+        "name": "E2E Preset User",
+        "lights": [RAW_MULTI_DIMMER],
+        "turn_off_timeout": 60,
+        **EMPTY_LIGHT_SECTIONS,
+    }
+    light_id = create_entry(
+        client,
+        "light",
+        {**settings, "advanced": {"entity_id": "e2e_preset_user"}},
+        "Light that uses presets",
+    )
+    timer_id = create_light_preset(client, "E2E Long Timer", {"turn_off_timeout": 600})
+    follow_id = create_light_preset(
+        client,
+        "E2E Decorative",
+        {
+            "turn_off_timeout": 300,
+            "sensors": {"schedule_sensor": END_SCHEDULE, "schedule_mode": "follow"},
+        },
+    )
+    for entry_id in (schedule_id, light_id, timer_id, follow_id):
+        assert_entry_loaded(client, entry_id)
+    # A light that offers no preset has no picker.
+    wait_entity_absent(client, SETTINGS_PRESET_SELECT)
+
+    result = client.start_flow(options_entry_id=light_id)
+    expect_step(result, "light")
+    result = client.continue_flow(
+        result, {**settings, "settings_presets": [timer_id, follow_id]}, options=True
+    )
+    finish_options(result, "Offering presets")
+    client.wait_state(
+        SETTINGS_PRESET_SELECT,
+        lambda state: (
+            state["state"] == "own_settings"
+            and state["attributes"].get("options")
+            == ["own_settings", "E2E Long Timer", "E2E Decorative"]
+        ),
+        "offering both presets, on the light's own settings",
+    )
+    light_device, picker_device = client.device_ids(
+        PRESET_LIGHT, SETTINGS_PRESET_SELECT
+    )
+    if light_device is None or picker_device != light_device:
+        raise AssertionError("The picker is not on its light's device")
+    checkpoint("offering presets gives the light a picker on its device")
+
+    client.call_service("light", "turn_on", {"entity_id": PRESET_LIGHT})
+    expect_preset_light(client, "own_settings", "active", 60)
+    pick_settings(client, "E2E Long Timer")
+    expect_preset_light(client, "E2E Long Timer", "active", 600)
+    pick_settings(client, "own_settings")
+    expect_preset_light(client, "own_settings", "active", 60)
+    checkpoint("a light that is on gets the timer of the settings it switches to")
+
+    park_light_off(client, PRESET_LIGHT, RAW_MULTI_DIMMER)
+    set_end_schedule(client, True)
+    # Its own settings have no schedule, so only the switch can turn it on.
+    assert_state_stays(
+        client, RAW_MULTI_DIMMER, lambda state: state["state"] == "off", "off"
+    )
+    pick_settings(client, "E2E Decorative")
+    expect_preset_light(
+        client,
+        "E2E Decorative",
+        "scheduled",
+        None,
+        turned_on_by="schedule_start",
+        schedule_state="on",
+    )
+    pick_settings(client, "own_settings")
+    expect_preset_light(client, "own_settings", "active", 60, schedule_state=None)
+    park_light_off(client, PRESET_LIGHT, RAW_MULTI_DIMMER)
+    checkpoint("a switch to a Follow schedule whose window is open turns it on")
+
+    # The picker answers once the light has reloaded, so the next action finds
+    # it on its new settings; a light that loads at once would hide a missing wait.
+    client.slow_virtual_lights(3)
+    try:
+        pick_settings(client, "E2E Long Timer")
+        client.call_service("light", "turn_on", {"entity_id": PRESET_LIGHT})
+        expect_preset_light(
+            client, "E2E Long Timer", "active", 600, turned_on_by="virtual"
+        )
+    finally:
+        client.slow_virtual_lights(0)
+    checkpoint("a turn-on right after a switch finds the light on the preset")
+
+    park_light_off(client, PRESET_LIGHT, RAW_MULTI_DIMMER)
+    set_end_schedule(client, False)
+    remove_entry_and_entity(client, light_id, PRESET_LIGHT)
+    wait_entity_absent(client, SETTINGS_PRESET_SELECT)
+    for entry_id in (timer_id, follow_id):
+        client.remove_entry(entry_id)
+        wait_entry_removed(client, entry_id, "Temporary preset")
+    remove_entry_and_entity(client, schedule_id, END_SCHEDULE)
+    print(
+        "PASS: a light switched to settings presets and back, and a turn-on right "
+        "after a switch used the preset"
+    )
+
+
 # Self-contained behavior scenarios, grouped into shards of similar duration
 # that each run on their own fresh Home Assistant.
 SCENARIO_SHARDS: dict[str, list[Callable[[HomeAssistantClient], None]]] = {
@@ -9922,6 +10099,7 @@ SCENARIO_SHARDS: dict[str, list[Callable[[HomeAssistantClient], None]]] = {
         run_combined_schedule_scenarios,
         run_select_in_flight_scenarios,
         run_listed_selects_scenario,
+        run_settings_preset_scenarios,
     ],
     "c": [
         # First, while nothing else wraps the lux sensor.

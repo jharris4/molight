@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from copy import deepcopy
 from typing import Any
@@ -18,6 +19,7 @@ from homeassistant.helpers import (
     label_registry as lr,
 )
 from homeassistant.helpers.storage import Store
+from homeassistant.loader import async_get_loaded_integration
 
 from .const import (
     ATTR_AVAILABLE,
@@ -40,6 +42,7 @@ from .const import (
     SERVICE_SET_DEVICE,
     SERVICE_SET_STARTUP_DELAY,
     SERVICE_SET_STATE,
+    SERVICE_SLOW_VIRTUAL_LIGHTS,
     STORAGE_KEY,
     STORAGE_VERSION,
 )
@@ -92,6 +95,9 @@ SET_DEVICE_SCHEMA = vol.Schema(
         vol.Optional(ATTR_DEVICE): cv.string,
     }
 )
+SLOW_VIRTUAL_LIGHTS_SCHEMA = vol.Schema(
+    {vol.Required(ATTR_SECONDS): vol.All(vol.Coerce(float), vol.Range(min=0))}
+)
 FIRE_EVENT_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_ENTITY_ID): cv.entity_id,
@@ -110,6 +116,7 @@ class TestbedController:
         self.store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self.states: dict[str, dict[str, Any]] = deepcopy(DEFAULT_STATES)
         self.entities: dict[str, Any] = {}
+        self._light_added: Any = None  # VirtualLight's own async_added_to_hass
 
     async def async_load(self) -> None:
         """Restore simulated device state from Home Assistant storage."""
@@ -185,6 +192,21 @@ class TestbedController:
             raise ValueError(f"Unknown testbed select: {entity_id}")
         entity.set_test_parked(parked)
         entity.async_write_ha_state()
+
+    def slow_virtual_lights(self, seconds: float) -> None:
+        """Make MoLight's virtual lights take this long to load; 0 ends it."""
+        light_class = (
+            async_get_loaded_integration(self.hass, "molight")
+            .get_platform("light")
+            .VirtualLight
+        )
+        added = self._light_added = self._light_added or light_class.async_added_to_hass
+
+        async def _slow(light: Any) -> None:
+            await asyncio.sleep(seconds)
+            await added(light)
+
+        light_class.async_added_to_hass = _slow if seconds else added
 
     def fire_event(
         self, entity_id: str, event_type: str, attributes: dict[str, Any]
@@ -267,6 +289,10 @@ async def async_setup_entry(
         controller.park_select(call.data[ATTR_ENTITY_ID], call.data[ATTR_PARKED])
 
     @callback
+    def _slow_virtual_lights(call: ServiceCall) -> None:
+        controller.slow_virtual_lights(call.data[ATTR_SECONDS])
+
+    @callback
     def _set_device(call: ServiceCall) -> None:
         # One device for the entities, like a WLED light and its preset select;
         # without a device name they are taken off theirs again.
@@ -321,6 +347,12 @@ async def async_setup_entry(
     hass.services.async_register(
         DOMAIN, SERVICE_SET_DEVICE, _set_device, schema=SET_DEVICE_SCHEMA
     )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SLOW_VIRTUAL_LIGHTS,
+        _slow_virtual_lights,
+        schema=SLOW_VIRTUAL_LIGHTS_SCHEMA,
+    )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _assign_area_and_label(hass)
     return True
@@ -362,6 +394,7 @@ async def async_unload_entry(
     hass.services.async_remove(DOMAIN, SERVICE_FIRE_EVENT)
     hass.services.async_remove(DOMAIN, SERVICE_PARK_SELECT)
     hass.services.async_remove(DOMAIN, SERVICE_SET_DEVICE)
+    hass.services.async_remove(DOMAIN, SERVICE_SLOW_VIRTUAL_LIGHTS)
     hass.data[DOMAIN].pop(entry.entry_id)
     return True
 

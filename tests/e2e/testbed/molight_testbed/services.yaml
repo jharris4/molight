@@ -144,3 +144,15 @@ set_device:
       name: Device name
       selector:
         text: {}
+
+slow_virtual_lights:
+  name: Slow MoLight's virtual lights
+  description: Make each of MoLight's virtual lights take this many seconds to load, until this is called with 0.
+  fields:
+    seconds:
+      name: Seconds
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 300
