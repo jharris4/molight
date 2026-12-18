@@ -321,6 +321,19 @@ async def test_a_light_without_presets_gets_no_picker(
     assert _finishes_in(hass) == 60
 
 
+async def test_the_light_names_the_preset_it_uses(hass: HomeAssistant) -> None:
+    tree, porch = _preset("Tree", **TIMER), _preset("Porch", **TIMER)
+    light = _light(tree, porch)
+    await _start(hass, tree, porch, light)
+    assert hass.states.get(LIGHT).attributes["settings_preset"] is None
+
+    await _pick(hass, "Tree")
+    assert hass.states.get(LIGHT).attributes["settings_preset"] == "Tree"
+
+    await _pick(hass, OPTION_OWN_SETTINGS)
+    assert hass.states.get(LIGHT).attributes["settings_preset"] is None
+
+
 async def test_a_preset_has_no_entities_and_no_device(hass: HomeAssistant) -> None:
     preset = _preset()
     await _start(hass, preset)
@@ -1297,6 +1310,8 @@ async def test_a_renamed_preset_is_renamed_in_every_picker(
         assert state.state == chosen
     assert _finishes_in(hass, "light.porch") == 40
     assert hass.states.get(LIGHT).name == "Hall"
+    assert hass.states.get(LIGHT).attributes["settings_preset"] == "Christmas"
+    assert hass.states.get("light.porch").attributes["settings_preset"] is None
 
 
 async def test_a_deleted_preset_gives_its_lights_their_own_settings(
@@ -1313,6 +1328,7 @@ async def test_a_deleted_preset_gives_its_lights_their_own_settings(
     await settle(hass)
 
     assert _finishes_in(hass) == 60
+    assert hass.states.get(LIGHT).attributes["settings_preset"] is None
     state = hass.states.get(PICKER)
     assert state.state == OPTION_OWN_SETTINGS
     assert state.attributes["options"] == [OPTION_OWN_SETTINGS, "Porch"]
@@ -1333,6 +1349,7 @@ async def test_a_preset_taken_off_the_list_is_no_longer_used(
     await _edit(hass, light, **{CONF_SETTINGS_PRESETS: []})
 
     assert _finishes_in(hass) == 60
+    assert hass.states.get(LIGHT).attributes["settings_preset"] is None
     assert hass.states.get(PICKER) is None
     assert PICKER not in _entity_ids(hass, light)
 

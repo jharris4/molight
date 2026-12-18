@@ -147,10 +147,16 @@ def chosen_preset(hass: HomeAssistant, entry: ConfigEntry) -> ConfigEntry | None
     return next((p for p in offered_presets(hass, entry) if p.entry_id == chosen), None)
 
 
+def chosen_preset_name(hass: HomeAssistant, entry: ConfigEntry) -> str | None:
+    """Return the name of the preset a light is using, or None for its own settings."""
+    preset = chosen_preset(hass, entry)
+    return None if preset is None else entry_settings(preset)[CONF_NAME]
+
+
 def settings_preset_option(hass: HomeAssistant, entry: ConfigEntry) -> str:
     """Return the option that a light's Settings Preset picker shows."""
-    preset = chosen_preset(hass, entry)
-    return OPTION_OWN_SETTINGS if preset is None else entry_settings(preset)[CONF_NAME]
+    name = chosen_preset_name(hass, entry)
+    return OPTION_OWN_SETTINGS if name is None else name
 
 
 def reloading_picker_option(hass: HomeAssistant, entity_id: str) -> str | None:

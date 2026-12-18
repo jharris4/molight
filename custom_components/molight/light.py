@@ -455,6 +455,7 @@ from .helpers import (
     EntityIdFollowingRestoreEntity,
     GoneJudge,
     active_light_settings,
+    chosen_preset_name,
     entity_gone,
     entry_device_info,
     group_leaves,
@@ -1086,6 +1087,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             "keep_on_entities",
             "turn_on_trigger_count",
             "standby_brightness",
+            "settings_preset",
             "schedule_state",
             "schedule_next_change",
         }
@@ -1099,6 +1101,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         self._attr_unique_id = entry.entry_id
         self._attr_device_info = entry_device_info(entry)
         self._entry_id = entry.entry_id
+        # Choosing, editing or deleting the preset reloads the light.
+        self._settings_preset = chosen_preset_name(hass, entry)
 
         self._lights: list[str] = cfg.get(CONF_LIGHTS, [])
         self._is_scheduled_light = cfg[CONF_ENTITY_TYPE] == ENTITY_TYPE_SCHEDULED_LIGHT
@@ -6569,4 +6573,5 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             "keep_on_entities": list(self._keep_on_entities),
             "turn_on_trigger_count": _trigger_count(self._turn_on_triggers),
             "standby_brightness": self._standby_brightness_pct,
+            "settings_preset": self._settings_preset,
         }

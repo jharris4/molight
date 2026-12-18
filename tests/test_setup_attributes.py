@@ -85,6 +85,7 @@ NOTHING_SET_UP = {
     "keep_on_entities": [],
     "turn_on_trigger_count": 0,
     "standby_brightness": None,
+    "settings_preset": None,
 }
 
 
@@ -257,6 +258,7 @@ async def test_light_names_everything_it_is_set_up_with(hass: HomeAssistant) -> 
         "keep_on_entities": [KEEP_ON],
         "turn_on_trigger_count": 2,
         "standby_brightness": None,
+        "settings_preset": None,
     }
 
 

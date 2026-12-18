@@ -260,6 +260,7 @@ At the top level:
 | `keep_on_entities` | The light's keep-on entities, an empty list when it has none |
 | `turn_on_trigger_count` | How many [turn-on triggers](#triggers) the light has. A trigger with `enabled: false` is not counted. One whose `enabled` is a template is counted whatever it renders: Home Assistant renders it once, as it attaches the trigger |
 | `standby_brightness` | The [standby](#standby) brightness in percent, null without standby |
+| `settings_preset` | The name of the [settings preset](#virtual-light-preset) the light uses, null while it uses its own settings |
 
 The attributes from `occupancy_sensor` down show how the light is set up, for a dashboard. They are read from the settings the light uses, its own or a [settings preset](#virtual-light-preset)'s, and are not recorded. On a Virtual Scheduled Light they show the active settings, so they can change at a schedule boundary.
 

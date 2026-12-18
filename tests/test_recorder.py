@@ -44,6 +44,7 @@ LIGHT_SETUP = {
     "keep_on_entities",
     "turn_on_trigger_count",
     "standby_brightness",
+    "settings_preset",
 }
 SCHEDULE_COPIES = {"schedule_state", "schedule_next_change"}
 SETUP_ATTRIBUTES = {
