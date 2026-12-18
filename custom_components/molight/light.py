@@ -2193,8 +2193,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             if no_timer:
                 # Going dark resumes the fresh timer that these settings start.
                 self._start_timer()
-            self.hass.async_create_task(self._auto_lights_off())
-            self._go_idle(bright_forced=True, reason=REASON_BRIGHT)
+            self._go_idle_and_turn_off(bright_forced=True, reason=REASON_BRIGHT)
             return
 
         if self._occupancy_holds() or self._maintain_active() or self._door_holds():
@@ -2515,8 +2514,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 return False
             if not self._can_be_at_standby() and not self._held:
                 # Bright in control mode: standby waits for darkness.
-                self.hass.async_create_task(self._auto_lights_off())
-                self._go_idle(bright_forced=True, reason=REASON_BRIGHT)
+                self._go_idle_and_turn_off(bright_forced=True, reason=REASON_BRIGHT)
             elif (
                 self._occupancy_holds() or self._door_holds()
             ) and not self._is_illuminance_bright():
@@ -2769,15 +2767,14 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         self._drop_restored()
         if not self._seeded:
             self._early_command = False
-        # Recorded before the off is reported, so a light wrapping this one
-        # reads the timestamp with the off.
-        self._last_off_manual = datetime.now(UTC)
-        await self._set_lights(False, transition=transition)
         # Also ends an on-period that going bright had cut short.
         self._clear_bright_forced_off()
         if self._restored_on and self._machine_state == STATE_IDLE:
             # This off ends the on-period from before the restart.
             self._machine_state = STATE_ACTIVE
+        # Command first, so a turn-on made in reaction to the off comes after it;
+        # going idle then writes the off once, with its reason.
+        await self._set_lights(False, transition=transition, report=False)
         self._go_idle(manual=True, reason=reason)
 
     async def _on_turn_off_trigger(
@@ -4194,8 +4191,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         ):
             # The follow window that we turned on for ended while held.
             self._schedule_window_applied = None
-            self.hass.async_create_task(self._auto_lights_off())
-            self._go_idle(reason=REASON_SCHEDULE_END)
+            self._go_idle_and_turn_off(reason=REASON_SCHEDULE_END)
             return
 
         at_standby = self._machine_state == STATE_STANDBY and self._standby_applies()
@@ -4206,8 +4202,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             if not (at_standby or self._maintain_active() or self._door_holds()):
                 # Going dark resumes the fresh timer that this release would start.
                 self._start_timer()
-            self.hass.async_create_task(self._auto_lights_off())
-            self._go_idle(bright_forced=True, reason=REASON_BRIGHT)
+            self._go_idle_and_turn_off(bright_forced=True, reason=REASON_BRIGHT)
             return
         if at_standby:
             return  # at standby there is no timer to resume
@@ -4259,8 +4254,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 self._machine_state = STATE_OCCUPIED
             else:
                 self._start_timer(self._compute_occupancy_timer())
-            self.hass.async_create_task(self._auto_lights_off())
-            self._go_idle(bright_forced=True, reason=REASON_BRIGHT)
+            self._go_idle_and_turn_off(bright_forced=True, reason=REASON_BRIGHT)
             return
 
         if self._occupancy_holds() or self._maintain_active() or self._door_holds():
@@ -4354,8 +4348,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             else:
                 # Window ended: apply the off boundary.
                 self._schedule_window_applied = None
-                self.hass.async_create_task(self._auto_lights_off())
-                self._go_idle(reason=REASON_SCHEDULE_END)
+                self._go_idle_and_turn_off(reason=REASON_SCHEDULE_END)
             return
 
         # All gate modes block automatic turn-ons outside the window and
@@ -4372,8 +4365,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                     self._schedule_end_off_pending = True
                     self.async_write_ha_state()
                 else:
-                    self.hass.async_create_task(self._auto_lights_off())
-                    self._go_idle(reason=REASON_SCHEDULE_END)
+                    self._go_idle_and_turn_off(reason=REASON_SCHEDULE_END)
             elif self._schedule_mode == SCHEDULE_MODE_GATE_TURN_OFF:
                 # Ends an on-period that going bright cut short, too.
                 self._clear_bright_forced_off()
@@ -5171,8 +5163,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 # Auto-off held: releasing the hold re-checks brightness.
                 return
             if self._machine_state != STATE_IDLE:
-                self.hass.async_create_task(self._auto_lights_off())
-                self._go_idle(bright_forced=True, reason=REASON_BRIGHT)
+                self._go_idle_and_turn_off(bright_forced=True, reason=REASON_BRIGHT)
         else:
             if self._is_lit():
                 # Lights on, or about to be: going dark lifts the gate that kept
@@ -5397,12 +5388,30 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         A Virtual Scheduled Light fades off with the settings being left, a Gate and
         turn off light with its own transition; going idle clears the pending flag.
         """
-        self.hass.async_create_task(
-            self._scheduled_end_lights_off()
+        self._go_idle_and_turn_off(
+            self._scheduled_end_lights_off
             if self._is_scheduled_light
-            else self._auto_lights_off()
+            else self._auto_lights_off,
+            reason=REASON_SCHEDULE_END,
         )
-        self._go_idle(reason=REASON_SCHEDULE_END)
+
+    def _go_idle_and_turn_off(
+        self,
+        lights_off: Callable[..., Coroutine[Any, Any, bool]] | None = None,
+        *,
+        bright_forced: bool = False,
+        reason: str,
+    ) -> None:
+        """Turn the real lights off, then go idle: an automatic turn-off.
+
+        The task starts at once, so the off command goes out before the event
+        and the write, and a turn-on made in reaction to either comes after it.
+        Going idle then writes the off once, with its reason. A task and not an
+        await, so a re-trigger landing during the call is not stomped back to
+        IDLE when it returns.
+        """
+        self.hass.async_create_task((lights_off or self._auto_lights_off)(report=False))
+        self._go_idle(bright_forced=bright_forced, reason=reason)
 
     def _go_idle(
         self,
@@ -5789,11 +5798,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         if self._can_be_at_standby():
             self._enter_standby(self._auto_off_transition, reason=self._timer_reason)
             return
-        # Task + synchronous _go_idle (the idiom used everywhere else):
-        # awaiting the service call first would let a re-trigger landing
-        # mid-await be stomped back to IDLE when the await returns.
-        self.hass.async_create_task(self._auto_lights_off())
-        self._go_idle(reason=self._timer_reason)
+        self._go_idle_and_turn_off(reason=self._timer_reason)
 
     def _standby_applies(self) -> bool:
         """Return True when the active settings end at standby, not off."""
@@ -5990,19 +5995,23 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             auto_brightness=True,
         )
 
-    def _auto_lights_off(self) -> Coroutine[Any, Any, bool]:
+    def _auto_lights_off(self, *, report: bool = True) -> Coroutine[Any, Any, bool]:
         """Turn the real lights off for an automatic turn-off.
 
         Applies the configured auto-off transition. Manual offs bypass this.
         """
-        return self._set_lights(False, transition=self._auto_off_transition)
+        return self._set_lights(
+            False, transition=self._auto_off_transition, report=report
+        )
 
-    def _scheduled_end_lights_off(self) -> Coroutine[Any, Any, bool]:
+    def _scheduled_end_lights_off(
+        self, *, report: bool = True
+    ) -> Coroutine[Any, Any, bool]:
         """Turn off at a schedule boundary using the outgoing settings."""
         transition = _opt_transition(
             self._inside_schedule_settings.get(CONF_AUTO_OFF_TRANSITION)
         )
-        return self._set_lights(False, transition=transition)
+        return self._set_lights(False, transition=transition, report=report)
 
     async def _set_lights(
         self,
@@ -6018,6 +6027,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         members: list[str] | None = None,
         mirror: bool = True,
         looks: dict[str, _Look | None] | None = None,
+        report: bool = True,
     ) -> bool:
         """Command the real lights; False when a newer command overtook it.
 
@@ -6034,7 +6044,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
         of the real lights, and an off to some leaves the virtual light as it
         is; without mirror, the virtual light does not report
         the brightness and color it names. looks gives some real lights a
-        brightness and color of their own, or leaves one out (None).
+        brightness and color of their own, or leaves one out (None). Without
+        report, the virtual light is not written, for a caller that writes it next.
         """
         if self._removed:
             return False
@@ -6163,7 +6174,8 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
             self._command_members(
                 "turn_on" if on else "turn_off", service_data, context
             )
-        self.async_write_ha_state()
+        if report:
+            self.async_write_ha_state()
         return True
 
     def _command_members(
@@ -6482,7 +6494,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
                 if self.is_on and self._machine_state != STATE_STANDBY
                 else None
             ),
-            # A manual off reports off before its turned_off is sent.
+            # Every off goes idle before it is written, so the off carries it.
             "turned_off_by": (
                 self._turned_off_by
                 if not self.is_on and self._machine_state == STATE_IDLE

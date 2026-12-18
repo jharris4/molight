@@ -250,14 +250,15 @@ async def test_rejected_turn_on_names_rejected(hass: HomeAssistant) -> None:
 async def test_a_later_off_never_shows_the_earlier_reason(
     hass: HomeAssistant, freezer
 ) -> None:
-    """A manual off reports off before its on-period ends, with no reason yet."""
+    """A manual off is written once, idle and with its own reason."""
     await _off_by_timer(hass, freezer)
     seen = _record(hass)
     await _light_up(hass)
     await _call(hass, "turn_off", VIRTUAL)
     assert _shown(hass) == ("off", STATE_IDLE, REASON_VIRTUAL)
-    assert {reason for _, _, reason in seen} == {None, REASON_VIRTUAL}
-    assert ("off", STATE_ACTIVE, None) in seen
+    assert [state for state in seen if state[0] == "off"] == [
+        ("off", STATE_IDLE, REASON_VIRTUAL)
+    ]
 
 
 async def test_an_off_of_a_light_that_is_off_keeps_the_reason(
