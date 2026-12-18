@@ -256,6 +256,7 @@ At the top level:
 | `active_settings_window_start` | Virtual Scheduled Light only: the schedule window the inside settings are running in, so a restart in a later window is treated as a boundary |
 | `occupancy_sensor` / `maintain_occupancy_sensor` / `illuminance_sensor` / `schedule_sensor` / `door_sensor` | The light's sensor of each kind, null when it has none |
 | `illuminance_mode` / `schedule_mode` / `door_mode` | The mode of that sensor, null when the light has no such sensor. `schedule_mode` is always null on a Virtual Scheduled Light, whose schedule picks the settings |
+| `occupancy_turn_on` | What turns the light on for occupancy: `molight`, `own_system` or `own_system_then_molight` (see [Occupancy turn-on by the light's own system](#occupancy-turn-on-by-the-lights-own-system)). Null when the light has no occupancy sensor |
 | `keep_on_entities` | The light's keep-on entities, an empty list when it has none |
 | `turn_on_trigger_count` | How many [turn-on triggers](#triggers) the light has. A trigger with `enabled: false` is not counted. One whose `enabled` is a template is counted whatever it renders: Home Assistant renders it once, as it attaches the trigger |
 | `standby_brightness` | The [standby](#standby) brightness in percent, null without standby |

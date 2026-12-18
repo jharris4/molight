@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Choose them in the light's new **Settings presets** field.
 - **More attributes for a dashboard** on a light: `schedule_state` and
   `schedule_next_change` (whether its schedule is on now, and when it next turns on or
-  off) and `turned_off_by` (what last turned the light off).
+  off), `turned_off_by` (what last turned the light off) and `occupancy_turn_on`
+  (what turns the light on for occupancy).
 - **`molight.extend_timer`**, an action that adds time to a light's running turn-off
   timer, or keeps the light in an occupied room on at least that long. The new
   `extended_until` attribute shows that end.

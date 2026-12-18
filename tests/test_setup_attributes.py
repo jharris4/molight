@@ -27,6 +27,7 @@ from custom_components.molight.const import (
     CONF_OCCUPANCY_SENSOR,
     CONF_OCCUPANCY_SOURCE,
     CONF_OCCUPANCY_TIMEOUT,
+    CONF_OCCUPANCY_TURN_ON,
     CONF_SCHEDULE_MODE,
     CONF_STANDBY_BRIGHTNESS,
     CONF_TRIGGER_SENSORS,
@@ -40,6 +41,9 @@ from custom_components.molight.const import (
     ENTITY_TYPE_ILLUMINANCE,
     ENTITY_TYPE_OCCUPANCY,
     ILLUMINANCE_MODE_GATE_ONLY,
+    OCCUPANCY_TURN_ON_MOLIGHT,
+    OCCUPANCY_TURN_ON_OWN_SYSTEM,
+    OCCUPANCY_TURN_ON_OWN_SYSTEM_THEN_MOLIGHT,
     SCHEDULE_MODE_FOLLOW,
     SCHEDULE_MODE_GATE_KEEP,
 )
@@ -70,6 +74,7 @@ TRIGGER = {"platform": "state", "entity_id": [LOCK], "to": "unlocked"}
 
 NOTHING_SET_UP = {
     "occupancy_sensor": None,
+    "occupancy_turn_on": None,
     "maintain_occupancy_sensor": None,
     "illuminance_sensor": None,
     "illuminance_mode": None,
@@ -226,6 +231,7 @@ async def test_light_names_everything_it_is_set_up_with(hass: HomeAssistant) -> 
         hass,
         make_light_entry(
             occupancy=OCC,
+            occupancy_turn_on=OCCUPANCY_TURN_ON_OWN_SYSTEM,
             maintain=MAINTAIN,
             illuminance=ILLUM,
             illuminance_mode=ILLUMINANCE_MODE_GATE_ONLY,
@@ -240,6 +246,7 @@ async def test_light_names_everything_it_is_set_up_with(hass: HomeAssistant) -> 
     await settle(hass)
     assert _setup(hass) == {
         "occupancy_sensor": OCC,
+        "occupancy_turn_on": OCCUPANCY_TURN_ON_OWN_SYSTEM,
         "maintain_occupancy_sensor": MAINTAIN,
         "illuminance_sensor": ILLUM,
         "illuminance_mode": ILLUMINANCE_MODE_GATE_ONLY,
@@ -259,6 +266,7 @@ async def test_mode_is_null_without_its_sensor(hass: HomeAssistant) -> None:
     await setup_entries(
         hass,
         make_light_entry(
+            occupancy_turn_on=OCCUPANCY_TURN_ON_OWN_SYSTEM,
             illuminance_mode=ILLUMINANCE_MODE_GATE_ONLY,
             schedule_mode=SCHEDULE_MODE_GATE_KEEP,
             door_mode=DOOR_MODE_OPEN_CLOSE,
@@ -270,18 +278,43 @@ async def test_mode_is_null_without_its_sensor(hass: HomeAssistant) -> None:
 async def test_sensor_with_no_mode_saved_shows_the_default_mode(
     hass: HomeAssistant,
 ) -> None:
-    for entity_id in (REAL, ILLUM, SCHED, DOOR):
+    for entity_id in (REAL, OCC, ILLUM, SCHED, DOOR):
         hass.states.async_set(entity_id, "off")
     await setup_entries(
-        hass, make_light_entry(illuminance=ILLUM, schedule=SCHED, door=DOOR)
+        hass,
+        make_light_entry(occupancy=OCC, illuminance=ILLUM, schedule=SCHED, door=DOOR),
     )
     assert _setup(hass) == NOTHING_SET_UP | {
+        "occupancy_sensor": OCC,
+        "occupancy_turn_on": OCCUPANCY_TURN_ON_MOLIGHT,
         "illuminance_sensor": ILLUM,
         "illuminance_mode": DEFAULT_ILLUMINANCE_MODE,
         "schedule_sensor": SCHED,
         "schedule_mode": SCHEDULE_MODE_FOLLOW,
         "door_sensor": DOOR,
         "door_mode": DEFAULT_DOOR_MODE,
+    }
+
+
+@pytest.mark.parametrize(
+    "turn_on",
+    [
+        OCCUPANCY_TURN_ON_MOLIGHT,
+        OCCUPANCY_TURN_ON_OWN_SYSTEM,
+        OCCUPANCY_TURN_ON_OWN_SYSTEM_THEN_MOLIGHT,
+    ],
+)
+async def test_occupancy_turn_on_shows_the_saved_choice(
+    hass: HomeAssistant, turn_on: str
+) -> None:
+    for entity_id in (REAL, OCC):
+        hass.states.async_set(entity_id, "off")
+    await setup_entries(
+        hass, make_light_entry(occupancy=OCC, occupancy_turn_on=turn_on)
+    )
+    assert _setup(hass) == NOTHING_SET_UP | {
+        "occupancy_sensor": OCC,
+        "occupancy_turn_on": turn_on,
     }
 
 
@@ -331,6 +364,7 @@ async def test_scheduled_light_shows_the_active_settings_set(
             inside={
                 CONF_TURN_OFF_TIMEOUT: 60,
                 CONF_OCCUPANCY_SENSOR: MAINTAIN,
+                CONF_OCCUPANCY_TURN_ON: OCCUPANCY_TURN_ON_OWN_SYSTEM,
                 CONF_DOOR_SENSOR: DOOR,
                 CONF_DOOR_MODE: DOOR_MODE_OPEN_CLOSE,
                 CONF_ILLUMINANCE_MODE: ILLUMINANCE_MODE_GATE_ONLY,
@@ -341,6 +375,7 @@ async def test_scheduled_light_shows_the_active_settings_set(
     )
     outside = NOTHING_SET_UP | {
         "occupancy_sensor": OCC,
+        "occupancy_turn_on": OCCUPANCY_TURN_ON_MOLIGHT,
         "schedule_sensor": SETTINGS_SCHEDULE,
         "keep_on_entities": [KEEP_ON],
     }
@@ -352,6 +387,7 @@ async def test_scheduled_light_shows_the_active_settings_set(
     await settle(hass)
     assert _setup(hass, SCHEDULED) == NOTHING_SET_UP | {
         "occupancy_sensor": MAINTAIN,
+        "occupancy_turn_on": OCCUPANCY_TURN_ON_OWN_SYSTEM,
         "schedule_sensor": SETTINGS_SCHEDULE,
         "door_sensor": DOOR,
         "door_mode": DOOR_MODE_OPEN_CLOSE,
@@ -371,13 +407,17 @@ async def test_options_edit_changes_the_lights_setup_attributes(
         hass.states.async_set(entity_id, "off")
     entry = make_light_entry(occupancy=OCC)
     await setup_entries(hass, entry)
-    assert _setup(hass) == NOTHING_SET_UP | {"occupancy_sensor": OCC}
+    assert _setup(hass) == NOTHING_SET_UP | {
+        "occupancy_sensor": OCC,
+        "occupancy_turn_on": OCCUPANCY_TURN_ON_MOLIGHT,
+    }
 
     await _edit_options(
         hass, entry, **{CONF_OCCUPANCY_SENSOR: MAINTAIN, CONF_DOOR_SENSOR: DOOR}
     )
     assert _setup(hass) == NOTHING_SET_UP | {
         "occupancy_sensor": MAINTAIN,
+        "occupancy_turn_on": OCCUPANCY_TURN_ON_MOLIGHT,
         "door_sensor": DOOR,
         "door_mode": DEFAULT_DOOR_MODE,
     }

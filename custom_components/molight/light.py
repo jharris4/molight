@@ -1075,6 +1075,7 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
     _unrecorded_attributes = frozenset(
         {
             "occupancy_sensor",
+            "occupancy_turn_on",
             "maintain_occupancy_sensor",
             "illuminance_sensor",
             "illuminance_mode",
@@ -6551,11 +6552,13 @@ class VirtualLight(LightEntity, EntityIdFollowingRestoreEntity):
 
     def _setup_attributes(self) -> dict:
         """Name what the active settings build the light from."""
+        occupancy = self._occupancy_sensor or None
         illuminance = self._illuminance_sensor or None
         schedule = self._schedule_sensor or None
         door = self._door_sensor or None
         return {
-            "occupancy_sensor": self._occupancy_sensor or None,
+            "occupancy_sensor": occupancy,
+            "occupancy_turn_on": self._occupancy_turn_on if occupancy else None,
             "maintain_occupancy_sensor": self._maintain_occupancy_sensor or None,
             "illuminance_sensor": illuminance,
             "illuminance_mode": self._illuminance_mode if illuminance else None,

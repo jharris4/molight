@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 
 LIGHT_SETUP = {
     "occupancy_sensor",
+    "occupancy_turn_on",
     "maintain_occupancy_sensor",
     "illuminance_sensor",
     "illuminance_mode",
