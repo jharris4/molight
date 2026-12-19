@@ -487,7 +487,7 @@ Details:
 
 ### Events
 
-Each virtual light and each occupancy sensor creates a companion **`<name> Events` entity** (`event.<name>_events`; an [Entity ID](README.md#choosing-the-entity-id) typed when creating the light or sensor shapes it, so `light.kitchen` gives `event.kitchen_events` and `binary_sensor.hall_motion` gives `event.hall_motion_events`). It records what its light or sensor last did: its state is the time, `event_type` says what happened, and the attributes say why and what was set. Trigger on it with Home Assistant's **Event received** trigger, which lists the event types; an attribute such as `reason` is a condition on `trigger.to_state.attributes`.
+Each virtual light and each occupancy sensor creates a companion **`<name> Events` entity** (`event.<name>_events`; an [Entity ID](README.md#choosing-the-entity-id) typed when creating the light or sensor shapes it, so `light.kitchen` gives `event.kitchen_events` and `binary_sensor.hall_motion` gives `event.hall_motion_events`). It records what its light or sensor last did: its state is the time, `event_type` says what happened, and the attributes say why and what was set. Trigger on it with Home Assistant's **Event received** trigger, which lists the event types; an attribute such as `reason` is a condition on `trigger.to_state.attributes`. An event can fire before the light's own state has changed: at `turned_off` the light may still read `on`. In an automation triggered by an event, use the event's attributes, not the light's state.
 
 | Event type | When | Attributes |
 |---|---|---|
