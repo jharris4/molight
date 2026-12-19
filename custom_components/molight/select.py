@@ -7,6 +7,7 @@ which reloads the light on those settings; its own settings stay as they are.
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
 from homeassistant.components.light import DOMAIN as LIGHT_DOMAIN
@@ -109,6 +110,8 @@ class SettingsPresetSelect(SelectEntity):
         """Store the choice, and return once the light has reloaded on it."""
         if option == self.current_option:
             return  # writing it would reload the light and restart its timer
+        # Lets a light finish writing the change whose event made this pick.
+        await asyncio.sleep(0)
         settings = settings_as_options(entry_settings(self._entry))
         settings.pop(CONF_SETTINGS_PRESET, None)
         for preset in offered_presets(self.hass, self._entry):
