@@ -158,9 +158,9 @@ Follow-mode regular Virtual Lights are not offered for conversion because their 
 
 ### On a dashboard
 
-A virtual light works in any light card. [MoLight Cards](https://github.com/jharris4/lovelace-molight), a separate and optional download, adds a row for an entities card that also shows what the light is doing, with a live countdown, or why it last turned on or off:
+A virtual light works in any light card. [MoLight Cards](https://github.com/jharris4/lovelace-molight), a separate and optional download, adds a row for an entities card and a feature for a tile card. Both show what the light is doing, with a live countdown, or why it last turned on or off, and can show a button that adds time to the light's timer:
 
-<img src="https://raw.githubusercontent.com/jharris4/lovelace-molight/main/images/entity-row.png" width="404" alt="An entities card with five lights. Kitchen: Off in 12 min, 80%. Reading Lamp: Occupied, 40%. String Lights: On until 11:30 PM, 100%. Hallway: Auto-on. Garden: On at 8:00 PM.">
+<img src="https://raw.githubusercontent.com/jharris4/lovelace-molight/main/images/entity-row.png" width="404" alt="An entities card with five lights. Kitchen: Off in 12 min, 80%, with a +30m button. Reading Lamp: Occupied until 7:55 PM, 40%, with a +30m button. String Lights: On until 11:30 PM, 100%. Hallway: Auto-on. Garden: On at 8:00 PM.">
 
 To build your own card instead, see the light's [attributes](https://github.com/jharris4/molight/blob/main/REFERENCE.md#attributes).
 
