@@ -40,17 +40,7 @@ Ships alone.
 - **Cost.** It is an input to precedence rule 5, so matrix tests, an e2e run and a REFERENCE.md
   section.
 
-### 2. Home Assistant's Schedule helper as a schedule source
-
-Can share a release: it does not touch the precedence rules.
-
-- **Problem.** "Weekday mornings only", or three schedule windows a day, takes a workday sensor plus a
-  combined All schedule, or several schedule entries, while the Schedule helper edits all of that on
-  the Helpers page. The source picker of the Virtual Schedule Sensor takes `binary_sensor` only.
-- **Design.** Offer the `schedule` domain too: its state is on/off like a binary sensor, and its
-  `next_event` gives `next_change`. The window logic is untouched.
-
-### 3. Coexist with Adaptive Lighting
+### 2. Coexist with Adaptive Lighting
 
 Ships alone.
 
@@ -64,7 +54,7 @@ Ships alone.
   stops adapting. Verify the failure with a test before designing.
 - **Cost.** It changes what a physical change does, so it ships alone with its own tests.
 
-### 4. Occupancy timeout Repairs check
+### 3. Occupancy timeout Repairs check
 
 - **Problem.** The README says everything downstream depends on the occupancy timeout and that
   MoLight cannot read it. Set too high, a short visit is classified as a false detection and is
@@ -85,7 +75,7 @@ Worth building if a user asks, not before.
   most delicate code here. Ships alone when it comes.
 - **Auto-on brightness and color read from entities.** The option-source pattern of the turn-on
   selection, applied to brightness and color, for lux-aware or custom curves. Adaptive Lighting with
-  item 3 covers time-of-day brightness without it.
+  item 2 covers time-of-day brightness without it.
 - **ISY buttons on a Virtual Remote.** One ISY button entity fires the same event for the top and the
   bottom of a paddle and tells them apart only by a `direction` attribute, so the form rejects it
   today. Binding a click per paddle half needs the remote to read that attribute.
@@ -95,7 +85,7 @@ Worth building if a user asks, not before.
 Requests that existing virtual entities answer:
 
 - Vacancy-only control (turn off after people leave, never turn on): a maintain occupancy sensor alone.
-- Away or sleep gating: an inverted binary sensor schedule in a gate mode
+- Away or sleep gating: an inverted mirror schedule in a gate mode
   (EXAMPLES.md, example 5); to keep the time window too, join both in a Virtual Combined Schedule
   Sensor set to All.
 - Only when dark and inside a schedule window, on a regular Virtual Light: a Virtual Combined Schedule
@@ -109,7 +99,7 @@ Requests that existing virtual entities answer:
   a Template helper as a keep-on entity.
 - Off at a fixed time, after two hours on, or when something else happens (a lock locking, everyone
   in bed): a turn-off trigger (EXAMPLES.md, example 15).
-- Weekdays only: a workday sensor and a combined All schedule, until item 2 lands.
+- Weekdays only: a mirror schedule of a Schedule helper.
 - One remote driving two rooms: two remote entries on different buttons of the same remote.
 - Different brightness per lamp from one trigger: two virtual lights sharing the sensors.
 - A notification or spoken warning before an automatic turn-off: an Event received trigger on the Events
@@ -119,7 +109,7 @@ Requests that existing virtual entities answer:
 
 - Vacation presence simulation.
 - YAML configuration.
-- Adaptive or circadian lighting computed by MoLight itself: Adaptive Lighting does it, and item 3
+- Adaptive or circadian lighting computed by MoLight itself: Adaptive Lighting does it, and item 2
   lets the two share a light.
 - Controlling `switch` entities directly: Home Assistant's Switch as X helper wraps one as a light.
 - A service to hold the timer: a Timer helper as a keep-on entity holds it, and "turn off and stay off"

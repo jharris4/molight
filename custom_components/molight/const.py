@@ -149,8 +149,8 @@ DEFAULT_ILLUMINANCE_HYSTERESIS = 0.0
 
 # --- Virtual Schedule Sensor ---
 # A schedule is either calculated from time windows or mirrors a source binary
-# sensor. Existing entries predate the discriminator and are therefore treated
-# as time-window schedules when this key is absent.
+# sensor or Schedule helper. Existing entries predate the discriminator and are
+# therefore treated as time-window schedules when this key is absent.
 CONF_SCHEDULE_DEFINITION = "schedule_definition"
 SCHEDULE_DEFINITION_TIME = "time"
 SCHEDULE_DEFINITION_BINARY_SENSOR = "binary_sensor"

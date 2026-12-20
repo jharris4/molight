@@ -730,6 +730,8 @@ def _molight_occupancy_sensor_ids(hass: HomeAssistant) -> list[str]:
     return sorted(entity_ids)
 
 
+_SCHEDULE_SOURCE_DOMAINS = ["binary_sensor", "schedule"]
+
 # Both are schedules to everything that references one.
 _SCHEDULE_SENSOR_TYPES = (ENTITY_TYPE_SCHEDULE, ENTITY_TYPE_COMBINED_SCHEDULE)
 
@@ -4442,7 +4444,7 @@ class MoLightConfigFlow(_LightPresetSteps, config_entries.ConfigFlow, domain=DOM
                 vol.Required(CONF_NAME): str,
                 vol.Required(CONF_SCHEDULE_SOURCE): selector.EntitySelector(
                     selector.EntitySelectorConfig(
-                        domain="binary_sensor",
+                        domain=_SCHEDULE_SOURCE_DOMAINS,
                         exclude_entities=_molight_schedule_sensor_ids(self.hass),
                         multiple=False,
                     )
@@ -5354,7 +5356,7 @@ class MoLightOptionsFlow(_LightPresetSteps, config_entries.OptionsFlow):
                     CONF_SCHEDULE_SOURCE, default=cfg.get(CONF_SCHEDULE_SOURCE)
                 ): selector.EntitySelector(
                     selector.EntitySelectorConfig(
-                        domain="binary_sensor",
+                        domain=_SCHEDULE_SOURCE_DOMAINS,
                         exclude_entities=_molight_schedule_sensor_ids(self.hass),
                         multiple=False,
                     )

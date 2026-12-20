@@ -419,22 +419,22 @@
       },
       "schedule": {
         "title": "Virtual Schedule Sensor",
-        "description": "Choose whether this schedule is calculated from a time window or mirrors another binary sensor.",
+        "description": "Choose whether this schedule is calculated from a time window or mirrors another binary sensor or a Schedule helper.",
         "data": {
           "schedule_definition": "Schedule definition"
         }
       },
       "schedule_source": {
-        "title": "Binary sensor schedule",
-        "description": "Creates a reusable Virtual Schedule Sensor from another binary sensor.",
+        "title": "Mirror schedule",
+        "description": "Creates a reusable Virtual Schedule Sensor from another binary sensor or a Schedule helper.",
         "data": {
           "name": "Name",
-          "schedule_source": "Source binary sensor",
+          "schedule_source": "Source entity",
           "schedule_invert": "Invert output"
         },
         "data_description": {
-          "schedule_source": "The binary sensor whose on/off state defines this schedule. MoLight schedules are excluded to prevent chains and cycles; combine them with a Virtual Combined Schedule Sensor instead.",
-          "schedule_invert": "When enabled, this schedule is on when the source sensor is off. Unknown or unavailable is never inverted to on."
+          "schedule_source": "The binary sensor or Schedule helper whose on/off state defines this schedule. MoLight schedules are excluded to prevent chains and cycles; combine them with a Virtual Combined Schedule Sensor instead.",
+          "schedule_invert": "When enabled, this schedule is on when the source is off. Unknown or unavailable is never inverted to on."
         },
         "sections": {
           "advanced": {
@@ -514,7 +514,7 @@
           "schedule_invert": "Invert output"
         },
         "data_description": {
-          "schedule_inputs": "The Virtual Schedule Sensors and Virtual Combined Schedule Sensors to combine. To use another binary sensor (such as a workday sensor), first create a Virtual Schedule Sensor that mirrors it.",
+          "schedule_inputs": "The Virtual Schedule Sensors and Virtual Combined Schedule Sensors to combine. To use another binary sensor (such as a workday sensor) or a Schedule helper, first create a Virtual Schedule Sensor that mirrors it.",
           "schedule_operator": "Any: on while at least one schedule is on. All: on only while every schedule is on.",
           "schedule_invert": "When enabled, this schedule is on while the combination is off. Unknown or unavailable is never inverted to on."
         },
@@ -1410,7 +1410,7 @@
       "window_required": "A window is required: give both the start and the end a time and/or a sun event.",
       "offset_requires_sun": "A sun offset only shifts a sun event: choose a sun event for that edge, or set its offset to 0.",
       "window_never_opens": "This window never opens at your home location: its end comes before its start on every day of the year. To run from a sun event past midnight to a time in the same half of the day (sunrise until 01:00), invert the opposite window (01:00 to sunrise). Also check that Home Assistant's time zone matches its location.",
-      "schedule_source_molight_schedule": "Select a binary sensor that is not a Virtual Schedule Sensor or Virtual Combined Schedule Sensor.",
+      "schedule_source_molight_schedule": "Select a source that is not a Virtual Schedule Sensor or Virtual Combined Schedule Sensor.",
       "schedule_source_cycle": "This binary sensor is computed from this schedule itself, through a group or another virtual sensor. Select a source that does not include the schedule.",
       "combined_occupancy_cycle": "Combined occupancy sensors cannot reference themselves, directly, through another combined sensor, or through an occupancy sensor whose source includes them.",
       "combined_schedule_cycle": "Combined schedules cannot include themselves, directly, through another combined schedule, or through a schedule whose source includes them.",
@@ -1519,7 +1519,7 @@
     "schedule_definition": {
       "options": {
         "time": "Time window: fixed times and/or sun events",
-        "binary_sensor": "Binary sensor: mirror an existing sensor"
+        "binary_sensor": "Mirror: copy the state of a binary sensor or Schedule helper"
       }
     },
     "schedule_operator": {
@@ -1892,22 +1892,22 @@
       },
       "schedule": {
         "title": "Virtual Schedule Sensor",
-        "description": "Choose whether this schedule is calculated from a time window or mirrors another binary sensor.",
+        "description": "Choose whether this schedule is calculated from a time window or mirrors another binary sensor or a Schedule helper.",
         "data": {
           "schedule_definition": "Schedule definition"
         }
       },
       "schedule_source": {
-        "title": "Binary sensor schedule",
-        "description": "Mirrors another binary sensor as a reusable Virtual Schedule Sensor.",
+        "title": "Mirror schedule",
+        "description": "Mirrors another binary sensor or a Schedule helper as a reusable Virtual Schedule Sensor.",
         "data": {
           "name": "Name",
-          "schedule_source": "Source binary sensor",
+          "schedule_source": "Source entity",
           "schedule_invert": "Invert output"
         },
         "data_description": {
-          "schedule_source": "The binary sensor whose on/off state defines this schedule. MoLight schedules are excluded to prevent chains and cycles; combine them with a Virtual Combined Schedule Sensor instead.",
-          "schedule_invert": "When enabled, this schedule is on when the source sensor is off. Unknown or unavailable is never inverted to on."
+          "schedule_source": "The binary sensor or Schedule helper whose on/off state defines this schedule. MoLight schedules are excluded to prevent chains and cycles; combine them with a Virtual Combined Schedule Sensor instead.",
+          "schedule_invert": "When enabled, this schedule is on when the source is off. Unknown or unavailable is never inverted to on."
         }
       },
       "schedule_time": {
@@ -1965,7 +1965,7 @@
           "schedule_invert": "Invert output"
         },
         "data_description": {
-          "schedule_inputs": "The Virtual Schedule Sensors and Virtual Combined Schedule Sensors to combine. To use another binary sensor (such as a workday sensor), first create a Virtual Schedule Sensor that mirrors it.",
+          "schedule_inputs": "The Virtual Schedule Sensors and Virtual Combined Schedule Sensors to combine. To use another binary sensor (such as a workday sensor) or a Schedule helper, first create a Virtual Schedule Sensor that mirrors it.",
           "schedule_operator": "Any: on while at least one schedule is on. All: on only while every schedule is on.",
           "schedule_invert": "When enabled, this schedule is on while the combination is off. Unknown or unavailable is never inverted to on."
         }
@@ -2576,7 +2576,7 @@
       "window_required": "A window is required: give both the start and the end a time and/or a sun event.",
       "offset_requires_sun": "A sun offset only shifts a sun event: choose a sun event for that edge, or set its offset to 0.",
       "window_never_opens": "This window never opens at your home location: its end comes before its start on every day of the year. To run from a sun event past midnight to a time in the same half of the day (sunrise until 01:00), invert the opposite window (01:00 to sunrise). Also check that Home Assistant's time zone matches its location.",
-      "schedule_source_molight_schedule": "Select a binary sensor that is not a Virtual Schedule Sensor or Virtual Combined Schedule Sensor.",
+      "schedule_source_molight_schedule": "Select a source that is not a Virtual Schedule Sensor or Virtual Combined Schedule Sensor.",
       "schedule_source_cycle": "This binary sensor is computed from this schedule itself, through a group or another virtual sensor. Select a source that does not include the schedule.",
       "schedule_sensor_not_schedule": "Select a Virtual Schedule Sensor or Virtual Combined Schedule Sensor created by MoLight.",
       "match_schedule_after_restart_needs_follow": "Matching the schedule after a restart needs a schedule sensor in Follow mode.",

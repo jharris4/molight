@@ -16,7 +16,7 @@ The examples build on each other:
 2. [Simple occupancy](#example-2-simple-occupancy-case): one motion sensor
 3. [Living room](#example-3-living-room-most-settings-together): occupancy + maintain + illuminance + an off warning sequence + a turn-on selection
 4. [Porch light](#example-4-porch-light-schedule-follow-mode): a schedule window
-5. [Home-only lighting](#example-5-home-only-lighting-inverted-binary-sensor-schedule): an inverted schedule derived from an away-mode binary sensor
+5. [Home-only lighting](#example-5-home-only-lighting-inverted-mirror-schedule): an inverted schedule derived from an away-mode binary sensor
 6. [Stairs night light](#example-6-stairs-night-light-gate-and-keep-state): a schedule that gates motion without cutting a timer short
 7. [Storage room light](#example-7-storage-room-light-door-sensor): a door/contact sensor
 8. [Upstairs hallway night light](#example-8-upstairs-hallway-night-light-virtual-scheduled-light): different settings inside and outside a schedule
@@ -170,15 +170,15 @@ Schedule mode:   Follow    # on at window start, off at window end
 
 ---
 
-### Example 5: Home-only lighting (inverted binary sensor schedule)
+### Example 5: Home-only lighting (inverted mirror schedule)
 
 Suppose a template or integration provides `binary_sensor.away_mode`: it is `on` while the house is away and `off` while someone is home. To let occupancy automate a light only while the house is home, show that sensor in MoLight's schedule picker and invert it.
 
-**1. Virtual Schedule Sensor**. First choose **Binary sensor: mirror an existing sensor** as the schedule definition, then enter:
+**1. Virtual Schedule Sensor**. First choose **Mirror: copy the state of a binary sensor or Schedule helper** as the schedule definition, then enter:
 
 ```text
 Name:                 Home Schedule              # → binary_sensor.home_schedule
-Source binary sensor: binary_sensor.away_mode
+Source entity:        binary_sensor.away_mode
 Invert output:        on                         # schedule on while away_mode is off
 ```
 
@@ -389,7 +389,7 @@ Schedule sensor:   binary_sensor.bedside_schedule
 Schedule mode:     Follow
 ```
 
-Each schedule window is a separate follow window: turn the lamp off at 07:00 and it stays off until the evening window starts, then comes on as usual. For weekday mornings only, wrap a workday sensor in a binary sensor schedule (as in Example 5), combine it with the morning window using **All**, and use that combined schedule in place of **Bedside Morning** above.
+Each schedule window is a separate follow window: turn the lamp off at 07:00 and it stays off until the evening window starts, then comes on as usual. For weekday mornings only, wrap a workday sensor in a mirror schedule (as in Example 5), combine it with the morning window using **All**, and use that combined schedule in place of **Bedside Morning** above.
 
 ---
 

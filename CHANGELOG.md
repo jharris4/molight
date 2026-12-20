@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`molight.extend_timer`**, an action that adds time to a light's running turn-off
   timer, or keeps the light in an occupied room on at least that long. The new
   `extended_until` attribute shows that end.
+- **Schedule helpers as a schedule source**: a Virtual Schedule Sensor can mirror Home
+  Assistant's Schedule helper, and shows when it next turns on or off.
 - **A device for each light, sensor, schedule and remote**, which groups its entities
   and has their area. A new device starts in its real entity's area. The Auto-off
   switch and Events entity are left out of Home Assistant's generated dashboards and of

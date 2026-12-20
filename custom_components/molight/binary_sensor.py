@@ -9,6 +9,7 @@ Provides five sensor types, all created via the config flow:
                                    is the max across all constituents
   VirtualIlluminanceSensor:        compares a lux sensor to a threshold
   VirtualScheduleSensor:           evaluates time windows or mirrors a binary sensor
+                                   or a Schedule helper
   VirtualCombinedScheduleSensor:   combines schedules with any/all logic
 """
 
@@ -41,6 +42,7 @@ from homeassistant.const import (
     STATE_UNKNOWN,
 )
 from homeassistant.core import CALLBACK_TYPE, CoreState, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import (
@@ -1498,6 +1500,58 @@ def _value_and_marker(
     return True, marker if is_on and marker is not None else source.last_changed
 
 
+_SCHEDULE_HELPER_DOMAIN = "schedule"
+_WEEKDAYS = (
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+)
+# As far ahead as the helper looks for its own next_event.
+_HELPER_DAYS = 8
+
+
+def _helper_next_change(blocks: dict | None, helper: State) -> datetime | None:
+    """Return when a Schedule helper next turns on or off, from its blocks.
+
+    Its next_event can be a boundary between blocks that meet, such as
+    midnight in an overnight schedule, where it stays on.
+    """
+    if not blocks:
+        return None
+    now = dt_util.utcnow()
+    today = dt_util.as_local(now).date()
+    periods: list[list[datetime]] = []
+    for day in range(_HELPER_DAYS):
+        on_date = today + timedelta(days=day)
+        for block in blocks.get(_WEEKDAYS[on_date.weekday()]) or []:
+            start = _helper_time(on_date, block["from"])
+            end = _helper_time(on_date, block["to"])
+            if periods and start <= periods[-1][1]:
+                periods[-1][1] = max(periods[-1][1], end)
+            else:
+                periods.append([start, end])
+    horizon = _helper_time(today + timedelta(days=_HELPER_DAYS), time())
+    if helper.state == "on":
+        change = next(
+            (end for start, end in periods if start <= now < end < horizon), None
+        )
+    else:
+        change = next((start for start, _ in periods if start > now), None)
+    return None if change is None else dt_util.as_local(change)
+
+
+def _helper_time(on_date: date, at: time) -> datetime:
+    """Return a block's from or to time on a date; its 24:00 is the next midnight."""
+    if at == time.max:
+        return _helper_time(on_date + timedelta(days=1), time())
+    zone = dt_util.get_default_time_zone()
+    return dt_util.as_utc(datetime.combine(on_date, at, tzinfo=zone))
+
+
 @dataclass
 class _SourceWatch:
     """Watches a binary sensor schedule's source while its entry is not loaded."""
@@ -1555,6 +1609,8 @@ class VirtualScheduleSensor(BinarySensorEntity, EntityIdFollowingRestoreEntity):
         self._period_start: datetime | str | None = None
         self._next_change: datetime | None = None
         self._unsub_next_change = None
+        self._helper_blocks: dict | None = None
+        self._helper_reads = 0
         self._source_cycle = False
         self._cycle_issue: str | None = None
         self._windows_issue: str | None = None
@@ -1762,7 +1818,34 @@ class VirtualScheduleSensor(BinarySensorEntity, EntityIdFollowingRestoreEntity):
             self._invert,
         )
         self._attr_available = True
+        if source.domain == _SCHEDULE_HELPER_DOMAIN:
+            self._next_change = _helper_next_change(self._helper_blocks, source)
+            self.hass.async_create_task(self._async_read_helper_blocks())
         self.async_write_ha_state()
+
+    async def _async_read_helper_blocks(self) -> None:
+        """Read the Schedule helper's blocks, as they may have been edited."""
+        self._helper_reads += 1
+        read = self._helper_reads
+        try:
+            response = await self.hass.services.async_call(
+                _SCHEDULE_HELPER_DOMAIN,
+                "get_schedule",
+                {"entity_id": self._source},
+                blocking=True,
+                return_response=True,
+            )
+        except HomeAssistantError:
+            return  # gone meanwhile; it is read again once it is back
+        if read != self._helper_reads:
+            return
+        self._helper_blocks = (response or {}).get(self._source)
+        if (source := self.hass.states.get(self._source)) is None:
+            return
+        next_change = _helper_next_change(self._helper_blocks, source)
+        if next_change != self._next_change:
+            self._next_change = next_change
+            self.async_write_ha_state()
 
     def _source_includes_self(self) -> bool:
         """Whether the source is computed from this schedule, as a group can be.
