@@ -106,6 +106,7 @@ from .helpers import (
     entity_id_changed_to,
     entry_device_info,
     entry_settings,
+    is_mirror_schedule,
     same_entity,
     send_event,
     sensor_dependencies,
@@ -2239,8 +2240,7 @@ class _ScheduleTree:
         if entity_type != ENTITY_TYPE_SCHEDULE:
             return _ScheduleNode("unknown")
         self.virtual_schedule_sensors.add(entity_id)
-        definition = cfg.get(CONF_SCHEDULE_DEFINITION, SCHEDULE_DEFINITION_TIME)
-        if definition == SCHEDULE_DEFINITION_MIRROR:
+        if is_mirror_schedule(cfg):
             # Its state already applies its own invert and outage handling.
             self.source_entities.add(entity_id)
             return _ScheduleNode("source", entity_id=entity_id)

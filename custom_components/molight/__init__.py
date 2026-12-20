@@ -71,6 +71,7 @@ from .const import (
     PLATFORMS_BY_ENTITY_TYPE,
     REMOTE_ACTION_FIELDS,
     SCHEDULE_DEFINITION_MIRROR,
+    SCHEDULE_DEFINITION_MIRROR_BEFORE_2_3,
     SCHEDULE_MODE_GATE_TURN_OFF,
     SERVICE_EXTEND_TIMER,
     SIGNAL_PRESET_EDITED,
@@ -376,8 +377,6 @@ def _remap_settings(
 
 # The version 2 key of the one select entity that version 2.2 made a list.
 _TURN_ON_SELECTION_ENTITY = "turn_on_selection_entity"
-# The mirror schedule's definition before entry version 2.3.
-_BINARY_SENSOR_DEFINITION = "binary_sensor"
 # Entry version 2 renamed these settings keys after their field labels, in every
 # settings set and in data and options alike.
 _RENAMED_KEYS = {
@@ -457,7 +456,7 @@ def _list_turn_on_selection_entities(cfg: Mapping[str, Any]) -> dict[str, Any]:
 def _name_mirror_definition(cfg: Mapping[str, Any]) -> dict[str, Any]:
     """Return cfg with a mirror schedule's definition under its new value."""
     named = dict(cfg)
-    if named.get(CONF_SCHEDULE_DEFINITION) == _BINARY_SENSOR_DEFINITION:
+    if named.get(CONF_SCHEDULE_DEFINITION) == SCHEDULE_DEFINITION_MIRROR_BEFORE_2_3:
         named[CONF_SCHEDULE_DEFINITION] = SCHEDULE_DEFINITION_MIRROR
     return named
 

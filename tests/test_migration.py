@@ -7,7 +7,14 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from homeassistant.const import EVENT_STATE_CHANGED
+from homeassistant.core import CoreState, State, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    mock_restore_cache,
+)
 
 from custom_components.molight.const import (
     CONF_BRIGHTNESS_STEP,
@@ -31,7 +38,10 @@ from custom_components.molight.const import (
     CONF_ON_BUTTONS_SINGLE,
     CONF_OUTSIDE_SCHEDULE_SETTINGS,
     CONF_SCHEDULE_DEFINITION,
+    CONF_SCHEDULE_INPUTS,
+    CONF_SCHEDULE_INVERT,
     CONF_SCHEDULE_MODE,
+    CONF_SCHEDULE_OPERATOR,
     CONF_SCHEDULE_SENSOR,
     CONF_SCHEDULE_SOURCE,
     CONF_TARGET_LIGHTS,
@@ -44,6 +54,7 @@ from custom_components.molight.const import (
     CONFIG_ENTRY_MINOR_VERSION,
     CONFIG_ENTRY_VERSION,
     DOMAIN,
+    ENTITY_TYPE_COMBINED_SCHEDULE,
     ENTITY_TYPE_ILLUMINANCE,
     ENTITY_TYPE_LIGHT,
     ENTITY_TYPE_OCCUPANCY,
@@ -55,11 +66,13 @@ from custom_components.molight.const import (
     SCHEDULE_DEFINITION_MIRROR,
     SCHEDULE_DEFINITION_TIME,
     SCHEDULE_MODE_GATE_TURN_OFF,
+    SCHEDULE_OPERATOR_ALL,
 )
-from tests.conftest import setup_entries
+from custom_components.molight.helpers import sensor_input_ids
+from tests.conftest import finish_startup, setup_entries
 
 if TYPE_CHECKING:
-    from homeassistant.core import HomeAssistant
+    from homeassistant.core import Event, HomeAssistant
 
 BASE = {
     ENTITY_TYPE_LIGHT: {CONF_NAME: "Hall", CONF_LIGHTS: ["light.hall_real"]},
@@ -81,6 +94,7 @@ BASE = {
         CONF_ON_BUTTONS_SINGLE: ["event.pico_on"],
     },
     ENTITY_TYPE_SCHEDULE: {CONF_NAME: "Guests"},
+    ENTITY_TYPE_COMBINED_SCHEDULE: {CONF_NAME: "Evening"},
 }
 
 # entity type, version-1 key, version-2 key, a value
@@ -486,3 +500,98 @@ async def test_version_2_2_time_schedule_keeps_its_settings(
     assert entry.state is ConfigEntryState.LOADED
     assert entry.minor_version == CONFIG_ENTRY_MINOR_VERSION
     assert (dict(entry.data), dict(entry.options)) == before
+
+
+def _saved_by_2_2_0(
+    hass: HomeAssistant, entry: MockConfigEntry, object_id: str
+) -> None:
+    """Add an entry whose entity the earlier release left in the registry."""
+    entry.add_to_hass(hass)
+    er.async_get(hass).async_get_or_create(
+        "binary_sensor",
+        DOMAIN,
+        entry.entry_id,
+        config_entry=entry,
+        suggested_object_id=object_id,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invert", [False, True], ids=["mirror", "inverted mirror"])
+async def test_combined_schedule_saved_before_its_mirror_schedule(
+    hass: HomeAssistant, invert: bool
+) -> None:
+    """At the update's first start, a combined schedule that is set up before its
+    mirror schedule is migrated never takes it for a time-window schedule."""
+    expected = "off" if invert else "on"
+    hass.states.async_set("binary_sensor.guests_home", "on")
+    # With the integration set up, each entry below is set up by itself, in order.
+    assert await async_setup_component(hass, DOMAIN, {})
+    combined = _entry(
+        ENTITY_TYPE_COMBINED_SCHEDULE,
+        {
+            CONF_SCHEDULE_INPUTS: ["binary_sensor.guests"],
+            CONF_SCHEDULE_OPERATOR: SCHEDULE_OPERATOR_ALL,
+        },
+        version=2,
+        minor_version=2,
+    )
+    mirror = _entry(
+        ENTITY_TYPE_SCHEDULE,
+        {
+            CONF_SCHEDULE_DEFINITION: "binary_sensor",
+            CONF_SCHEDULE_SOURCE: "binary_sensor.guests_home",
+            CONF_SCHEDULE_INVERT: invert,
+        },
+        version=2,
+        minor_version=2,
+    )
+    _saved_by_2_2_0(hass, combined, "evening")
+    _saved_by_2_2_0(hass, mirror, "guests")
+    mock_restore_cache(
+        hass,
+        [
+            State("binary_sensor.evening", expected),
+            State("binary_sensor.guests", expected),
+        ],
+    )
+    written: list[str] = []
+
+    @callback
+    def _note(event: Event) -> None:
+        if event.data["entity_id"] == "binary_sensor.evening":
+            written.append(event.data["new_state"].state)
+
+    hass.bus.async_listen(EVENT_STATE_CHANGED, _note)
+    hass.set_state(CoreState.starting)
+    for entry in (combined, mirror):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await finish_startup(hass)
+
+    assert mirror.minor_version == CONFIG_ENTRY_MINOR_VERSION
+    assert hass.states.get("binary_sensor.guests").state == expected
+    assert set(written) - {"unavailable"} == {expected}
+    assert hass.states.get("binary_sensor.evening").state == expected
+
+
+@pytest.mark.asyncio
+async def test_mirror_schedule_source_is_found_before_its_migration(
+    hass: HomeAssistant,
+) -> None:
+    """A mirror schedule's source counts as its input while its entry still has the
+    binary_sensor definition."""
+    mirror = _entry(
+        ENTITY_TYPE_SCHEDULE,
+        {
+            CONF_SCHEDULE_DEFINITION: "binary_sensor",
+            CONF_SCHEDULE_SOURCE: "binary_sensor.guests_home",
+        },
+        version=2,
+        minor_version=2,
+    )
+    _saved_by_2_2_0(hass, mirror, "guests")
+
+    assert sensor_input_ids(hass, "binary_sensor.guests") == [
+        "binary_sensor.guests_home"
+    ]

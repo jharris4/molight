@@ -69,6 +69,7 @@ from .const import (
     RELOAD_GRACE,
     REMOTE_ACTION_FIELDS,
     SCHEDULE_DEFINITION_MIRROR,
+    SCHEDULE_DEFINITION_MIRROR_BEFORE_2_3,
     SIGNAL_EVENT,
 )
 
@@ -618,6 +619,17 @@ _SENSOR_INPUT_KEYS = (
 )
 
 
+def is_mirror_schedule(cfg: dict) -> bool:
+    """Whether a schedule's entry settings are a mirror schedule's.
+
+    Another entry's settings can be read before that entry is migrated.
+    """
+    return cfg.get(CONF_SCHEDULE_DEFINITION) in (
+        SCHEDULE_DEFINITION_MIRROR,
+        SCHEDULE_DEFINITION_MIRROR_BEFORE_2_3,
+    )
+
+
 def sensor_input_ids(hass: HomeAssistant, entity_id: str) -> list[str]:
     """Return the entities a MoLight binary sensor or a group is computed from.
 
@@ -636,10 +648,7 @@ def sensor_input_ids(hass: HomeAssistant, entity_id: str) -> list[str]:
     cfg = entry_settings(entry)
     inputs: list[str] = []
     for key in _SENSOR_INPUT_KEYS:
-        if (
-            key == CONF_SCHEDULE_SOURCE
-            and cfg.get(CONF_SCHEDULE_DEFINITION) != SCHEDULE_DEFINITION_MIRROR
-        ):
+        if key == CONF_SCHEDULE_SOURCE and not is_mirror_schedule(cfg):
             continue  # left over from before a change to a time window
         value = cfg.get(key) or []
         inputs.extend([value] if isinstance(value, str) else value)
