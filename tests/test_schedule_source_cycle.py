@@ -1,4 +1,4 @@
-"""A binary sensor schedule whose source is computed from the schedule.
+"""A mirror schedule whose source is computed from the schedule.
 
 A schedule cannot be its own source, but a group can contain it, directly or
 through a nested group or a combined schedule. Mirroring such a source feeds
@@ -34,7 +34,7 @@ from custom_components.molight.const import (
     ENTITY_TYPE_COMBINED_SCHEDULE,
     ENTITY_TYPE_OCCUPANCY,
     ENTITY_TYPE_SCHEDULE,
-    SCHEDULE_DEFINITION_BINARY_SENSOR,
+    SCHEDULE_DEFINITION_MIRROR,
     SCHEDULE_MODE_FOLLOW,
     SCHEDULE_OPERATOR_ANY,
 )
@@ -62,7 +62,7 @@ def _schedule(source: str, *, invert: bool, name: str = "Mode") -> MockConfigEnt
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: name,
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: source,
             CONF_SCHEDULE_INVERT: invert,
         },
@@ -353,7 +353,7 @@ async def _edit_source(hass: HomeAssistant, entry: MockConfigEntry, source: str)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR},
+        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR},
     )
     assert result["step_id"] == "schedule_source"
     return await hass.config_entries.options.async_configure(
@@ -431,7 +431,7 @@ async def test_creating_a_schedule_rejects_a_group_that_names_its_id(
     result = await _start_schedule(hass, ENTITY_TYPE_SCHEDULE)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR},
+        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR},
     )
     values = {
         CONF_NAME: "Something Else" if named == "entity_id" else "Mode",

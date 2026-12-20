@@ -54,7 +54,7 @@ from custom_components.molight.const import (
     ENTITY_TYPE_SCHEDULE,
     ILLUMINANCE_MODE_CONTROL,
     ILLUMINANCE_MODE_GATE_ONLY,
-    SCHEDULE_DEFINITION_BINARY_SENSOR,
+    SCHEDULE_DEFINITION_MIRROR,
     SCHEDULE_END_ACTION_KEEP,
     SCHEDULE_END_ACTION_SWITCH,
     SCHEDULE_END_ACTION_TURN_OFF,
@@ -2156,7 +2156,7 @@ async def test_schedule_unavailable_keeps_last_selected_settings(
 
 
 @pytest.mark.asyncio
-async def test_binary_sensor_schedule_drives_scheduled_light_end_to_end(
+async def test_mirror_schedule_drives_scheduled_light_end_to_end(
     hass: HomeAssistant,
 ) -> None:
     """A real source propagates through its schedule sensor to the active settings."""
@@ -2168,7 +2168,7 @@ async def test_binary_sensor_schedule_drives_scheduled_light_end_to_end(
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: "House Mode Schedule",
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: source,
         },
     )

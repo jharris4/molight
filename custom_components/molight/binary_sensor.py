@@ -94,7 +94,7 @@ from .const import (
     ENTITY_TYPE_SCHEDULE,
     EVENT_FALSE_DETECTION,
     RELOAD_GRACE,
-    SCHEDULE_DEFINITION_BINARY_SENSOR,
+    SCHEDULE_DEFINITION_MIRROR,
     SCHEDULE_DEFINITION_TIME,
     SCHEDULE_OPERATOR_ALL,
     SUN_EVENTS,
@@ -1489,7 +1489,7 @@ async def _restored_schedule_data(entity: RestoreEntity) -> dict:
 def _value_and_marker(
     is_on: bool, marker: datetime | None, source: State | None, invert: bool
 ) -> tuple[bool, datetime | None]:
-    """Return a binary sensor schedule's value and marker once its source reports.
+    """Return a mirror schedule's value and marker once its source reports.
 
     Both are kept through an outage of the source, which is no boundary.
     """
@@ -1554,7 +1554,7 @@ def _helper_time(on_date: date, at: time) -> datetime:
 
 @dataclass
 class _SourceWatch:
-    """Watches a binary sensor schedule's source while its entry is not loaded."""
+    """Watches a mirror schedule's source while its entry is not loaded."""
 
     source: str
     invert: bool
@@ -1601,7 +1601,7 @@ class VirtualScheduleSensor(BinarySensorEntity, EntityIdFollowingRestoreEntity):
         self._invert = bool(cfg.get(CONF_SCHEDULE_INVERT, False))
         self._windows: list[dict] = cfg.get(CONF_TIME_WINDOWS, [])
         self._attr_is_on = False
-        self._attr_available = self._definition != SCHEDULE_DEFINITION_BINARY_SENSOR
+        self._attr_available = self._definition != SCHEDULE_DEFINITION_MIRROR
         self._current_window_start: datetime | str | None = None
         # A schedule period is one unbroken stretch of on. This is what the windows
         # date it from; the marker stays behind it when a time zone or location
@@ -1627,7 +1627,7 @@ class VirtualScheduleSensor(BinarySensorEntity, EntityIdFollowingRestoreEntity):
         )
         if watch is not None:
             watch.unsub()
-        if self._definition == SCHEDULE_DEFINITION_BINARY_SENSOR:
+        if self._definition == SCHEDULE_DEFINITION_MIRROR:
             if (
                 watch is not None
                 and watch.source == self._source
@@ -2090,7 +2090,7 @@ class _Timeline:
 
 
 def _state_since(state: State) -> datetime:
-    """Return when this on or off state of a binary sensor schedule began."""
+    """Return when this on or off state of a mirror schedule began."""
     if state.state == "on":
         # The schedule restores this across restarts, unlike last_changed.
         return (
@@ -2240,7 +2240,7 @@ class _ScheduleTree:
             return _ScheduleNode("unknown")
         self.virtual_schedule_sensors.add(entity_id)
         definition = cfg.get(CONF_SCHEDULE_DEFINITION, SCHEDULE_DEFINITION_TIME)
-        if definition == SCHEDULE_DEFINITION_BINARY_SENSOR:
+        if definition == SCHEDULE_DEFINITION_MIRROR:
             # Its state already applies its own invert and outage handling.
             self.source_entities.add(entity_id)
             return _ScheduleNode("source", entity_id=entity_id)
@@ -2508,7 +2508,7 @@ class VirtualCombinedScheduleSensor(BinarySensorEntity, EntityIdFollowingRestore
         return timeline.inverted() if node.invert else timeline
 
     def _source_timeline(self, entity_id: str | None) -> _Timeline:
-        """Return a binary sensor schedule's value since its last change."""
+        """Return a mirror schedule's value since its last change."""
         state = self.hass.states.get(entity_id) if entity_id else None
         if state is None or state.state not in ("on", "off"):
             return _Timeline.constant(None)
@@ -2585,7 +2585,7 @@ class VirtualCombinedScheduleSensor(BinarySensorEntity, EntityIdFollowingRestore
         """Return whether the marked schedule period may still be under way.
 
         Only a known off since the marker ends it. Inputs' history is partly
-        unknown (a binary sensor schedule's value before its last change, anything
+        unknown (a mirror schedule's value before its last change, anything
         before a restart), and a moved marker would re-trigger Follow mode.
         """
         marker = self._period_start

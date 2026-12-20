@@ -26,7 +26,7 @@ from custom_components.molight.const import (
     CONF_SCHEDULE_SOURCE,
     DOMAIN,
     ENTITY_TYPE_SCHEDULE,
-    SCHEDULE_DEFINITION_BINARY_SENSOR,
+    SCHEDULE_DEFINITION_MIRROR,
     SCHEDULE_MODE_FOLLOW,
     SCHEDULE_MODE_GATE_KEEP,
     STATE_IDLE,
@@ -227,7 +227,7 @@ async def test_null_without_a_schedule(hass: HomeAssistant) -> None:
 
 
 @every_kind
-async def test_binary_sensor_schedule(hass: HomeAssistant, kind: str) -> None:
+async def test_mirror_schedule(hass: HomeAssistant, kind: str) -> None:
     """Such a schedule has no next change, but it does have a state."""
     await add_real(hass, RealLight("real_1"))
     await _set(hass, "binary_sensor.guests", "off")
@@ -236,7 +236,7 @@ async def test_binary_sensor_schedule(hass: HomeAssistant, kind: str) -> None:
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: "Guests Here",
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: "binary_sensor.guests",
         },
     )

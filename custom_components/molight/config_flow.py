@@ -158,7 +158,7 @@ from .const import (
     REMOTE_ACTION_PRESET_2,
     REMOTE_ACTION_VALUE_KEYS,
     RESERVED_PRESET_NAMES,
-    SCHEDULE_DEFINITION_BINARY_SENSOR,
+    SCHEDULE_DEFINITION_MIRROR,
     SCHEDULE_DEFINITION_TIME,
     SCHEDULE_DEFINITIONS,
     SCHEDULE_END_ACTION_KEEP,
@@ -4305,14 +4305,14 @@ class MoLightConfigFlow(_LightPresetSteps, config_entries.ConfigFlow, domain=DOM
             self._schedule_definition = self._prefill[CONF_SCHEDULE_DEFINITION]
             return await (
                 self.async_step_schedule_source()
-                if self._schedule_definition == SCHEDULE_DEFINITION_BINARY_SENSOR
+                if self._schedule_definition == SCHEDULE_DEFINITION_MIRROR
                 else self.async_step_schedule_time()
             )
         if user_input is not None:
             self._schedule_definition = user_input[CONF_SCHEDULE_DEFINITION]
             return await (
                 self.async_step_schedule_source()
-                if self._schedule_definition == SCHEDULE_DEFINITION_BINARY_SENSOR
+                if self._schedule_definition == SCHEDULE_DEFINITION_MIRROR
                 else self.async_step_schedule_time()
             )
         return self.async_show_form(
@@ -4404,7 +4404,7 @@ class MoLightConfigFlow(_LightPresetSteps, config_entries.ConfigFlow, domain=DOM
     async def async_step_schedule_source(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.FlowResult:
-        """Configure a binary sensor schedule."""
+        """Configure a mirror schedule."""
         errors: dict[str, str] = {}
         if user_input is not None:
             user_input = _current_entity_ids(self.hass, user_input)
@@ -4415,7 +4415,7 @@ class MoLightConfigFlow(_LightPresetSteps, config_entries.ConfigFlow, domain=DOM
             if not errors:
                 data = {
                     CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
-                    CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+                    CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
                     CONF_NAME: user_input[CONF_NAME],
                     CONF_SCHEDULE_SOURCE: source,
                     CONF_SCHEDULE_INVERT: user_input.get(CONF_SCHEDULE_INVERT, False),
@@ -4432,7 +4432,7 @@ class MoLightConfigFlow(_LightPresetSteps, config_entries.ConfigFlow, domain=DOM
                     data=data,
                     prefill={
                         **user_input,
-                        CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+                        CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
                     },
                     entity_id_format=BINARY_SENSOR_ENTITY_ID_FORMAT,
                 )
@@ -5251,7 +5251,7 @@ class MoLightOptionsFlow(_LightPresetSteps, config_entries.OptionsFlow):
             self._schedule_definition = user_input[CONF_SCHEDULE_DEFINITION]
             return await (
                 self.async_step_schedule_source()
-                if self._schedule_definition == SCHEDULE_DEFINITION_BINARY_SENSOR
+                if self._schedule_definition == SCHEDULE_DEFINITION_MIRROR
                 else self.async_step_schedule_time()
             )
         return self.async_show_form(
@@ -5324,7 +5324,7 @@ class MoLightOptionsFlow(_LightPresetSteps, config_entries.OptionsFlow):
     async def async_step_schedule_source(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.FlowResult:
-        """Edit a binary sensor schedule."""
+        """Edit a mirror schedule."""
         errors: dict[str, str] = {}
         if user_input is not None:
             user_input = _current_entity_ids(self.hass, user_input)
@@ -5340,7 +5340,7 @@ class MoLightOptionsFlow(_LightPresetSteps, config_entries.OptionsFlow):
                 return self._finish(
                     {
                         CONF_NAME: user_input[CONF_NAME],
-                        CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+                        CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
                         CONF_SCHEDULE_SOURCE: source,
                         CONF_SCHEDULE_INVERT: user_input.get(
                             CONF_SCHEDULE_INVERT, False

@@ -39,7 +39,7 @@ from custom_components.molight.const import (
     DOMAIN,
     ENTITY_TYPE_COMBINED_SCHEDULE,
     ENTITY_TYPE_SCHEDULE,
-    SCHEDULE_DEFINITION_BINARY_SENSOR,
+    SCHEDULE_DEFINITION_MIRROR,
     SCHEDULE_MODE_FOLLOW,
     SCHEDULE_OPERATOR_ALL,
     SCHEDULE_OPERATOR_ANY,
@@ -83,7 +83,7 @@ def _time_schedule(name: str, start: str | dict, end: str | dict) -> MockConfigE
     )
 
 
-def _binary_sensor_schedule(
+def _mirror_schedule(
     name: str, source: str, *, invert: bool = False
 ) -> MockConfigEntry:
     return MockConfigEntry(
@@ -91,7 +91,7 @@ def _binary_sensor_schedule(
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: name,
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: source,
             CONF_SCHEDULE_INVERT: invert,
         },
@@ -374,7 +374,7 @@ async def test_always_on_marker_is_stable_across_days(
 
 @pytest.mark.asyncio
 async def test_disabled_input_is_unknown(hass: HomeAssistant, freezer) -> None:
-    """A disabled input counts as unknown, like a binary sensor schedule whose state is
+    """A disabled input counts as unknown, like a mirror schedule whose state is
     gone."""
     await hass.config.async_set_time_zone("UTC")
     freezer.move_to("2026-07-02 07:00:00+00:00")
@@ -394,7 +394,7 @@ async def test_disabled_input_is_unknown(hass: HomeAssistant, freezer) -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("kind", ["time", "binary_sensor", "combined"])
+@pytest.mark.parametrize("kind", ["time", "mirror", "combined"])
 async def test_disabled_input_entity_is_unknown(
     hass: HomeAssistant, freezer, kind: str
 ) -> None:
@@ -405,7 +405,7 @@ async def test_disabled_input_entity_is_unknown(
     hass.states.async_set("binary_sensor.door", "on")
     entries = {
         "time": [_time_schedule("Morning", "06:00", "08:00")],
-        "binary_sensor": [_binary_sensor_schedule("Morning", "binary_sensor.door")],
+        "mirror": [_mirror_schedule("Morning", "binary_sensor.door")],
         "combined": [
             _time_schedule("Early", "06:00", "08:00"),
             _combined("Morning", ["binary_sensor.early"]),
@@ -470,7 +470,7 @@ def _input_and_combined_schedules(
     morning = (
         _time_schedule("Morning", "06:00", "08:00")
         if definition == "time"
-        else _binary_sensor_schedule("Morning", "binary_sensor.door")
+        else _mirror_schedule("Morning", "binary_sensor.door")
     )
     if not nested:
         return morning, [_combined("Bedside", ["binary_sensor.morning"])]
@@ -642,7 +642,7 @@ async def test_unavailable_input_only_matters_when_it_could_change_the_result(
     await _setup(
         hass,
         _time_schedule("Evening", "20:00", "23:00"),
-        _binary_sensor_schedule("House", "binary_sensor.house_mode"),
+        _mirror_schedule("House", "binary_sensor.house_mode"),
         _combined("Any", ["binary_sensor.evening", "binary_sensor.house"]),
         _combined(
             "All",
@@ -688,7 +688,7 @@ async def test_unavailable_input_only_matters_when_it_could_change_the_result(
 async def test_inputs_reached_twice_never_glitch(hass: HomeAssistant, freezer) -> None:
     """A sensor reached through two routes never shows a half-updated result.
 
-    Each combination below is always on. Two binary sensor schedules of one sensor
+    Each combination below is always on. Two mirror schedules of one sensor
     change as separate updates, and a nested combined schedule would lag its input if
     it were read by state.
     """
@@ -697,8 +697,8 @@ async def test_inputs_reached_twice_never_glitch(hass: HomeAssistant, freezer) -
     hass.states.async_set("binary_sensor.house_mode", "off")
     await _setup(
         hass,
-        _binary_sensor_schedule("Home", "binary_sensor.house_mode"),
-        _binary_sensor_schedule("Away", "binary_sensor.house_mode", invert=True),
+        _mirror_schedule("Home", "binary_sensor.house_mode"),
+        _mirror_schedule("Away", "binary_sensor.house_mode", invert=True),
         _combined("Mirrors", ["binary_sensor.home", "binary_sensor.away"]),
         _combined("Not Home", ["binary_sensor.home"], invert=True),
         _combined("Nested", ["binary_sensor.home", "binary_sensor.not_home"]),
@@ -743,7 +743,7 @@ async def test_inputs_shared_by_nested_layers_are_evaluated_once(
     entries = [
         _time_schedule("Morning", "06:00", "12:00"),
         evening,
-        _binary_sensor_schedule("Pulse", "binary_sensor.pulse_source"),
+        _mirror_schedule("Pulse", "binary_sensor.pulse_source"),
     ]
     layers: dict[str, tuple[list[str], bool, bool]] = {}
     below = ["binary_sensor.morning", "binary_sensor.evening"]
@@ -835,7 +835,7 @@ async def test_marker_holds_while_inputs_hand_over(
     await _setup(
         hass,
         _time_schedule("Late Morning", "10:00", "12:00"),
-        _binary_sensor_schedule("House", "binary_sensor.house_mode"),
+        _mirror_schedule("House", "binary_sensor.house_mode"),
         _combined("Either", ["binary_sensor.late_morning", "binary_sensor.house"]),
     )
     await _move_to(hass, freezer, "2026-07-02 09:00:00+00:00")
@@ -860,7 +860,7 @@ async def test_marker_holds_while_inputs_hand_over(
 async def test_restart_keeps_marker_when_start_came_from_last_changed(
     hass: HomeAssistant, freezer
 ) -> None:
-    """A binary sensor schedule's off-since time resets on restart, so a schedule
+    """A mirror schedule's off-since time resets on restart, so a schedule
     period that began there keeps its restored marker instead of re-triggering
     Follow mode."""
     await hass.config.async_set_time_zone("UTC")
@@ -873,7 +873,7 @@ async def test_restart_keeps_marker_when_start_came_from_last_changed(
     )
     await _setup(
         hass,
-        _binary_sensor_schedule("House", "binary_sensor.house_mode"),
+        _mirror_schedule("House", "binary_sensor.house_mode"),
         _combined("Out", ["binary_sensor.house"], invert=True),
     )
     state = hass.states.get("binary_sensor.out")
@@ -895,7 +895,7 @@ async def test_restart_rederives_an_unparsable_marker(
     )
     await _setup(
         hass,
-        _binary_sensor_schedule("House", "binary_sensor.house_mode"),
+        _mirror_schedule("House", "binary_sensor.house_mode"),
         _combined("Out", ["binary_sensor.house"], invert=True),
     )
     since = hass.states.get("binary_sensor.house").last_changed
@@ -908,14 +908,14 @@ async def test_restart_rederives_an_unparsable_marker(
 async def test_start_from_last_changed_is_used_without_a_restored_period(
     hass: HomeAssistant, freezer
 ) -> None:
-    """With no schedule period to continue, the binary sensor schedule's off-since
+    """With no schedule period to continue, the mirror schedule's off-since
     time is the start."""
     await hass.config.async_set_time_zone("UTC")
     freezer.move_to("2026-07-02 12:00:00+00:00")
     hass.states.async_set("binary_sensor.house_mode", "off")
     await _setup(
         hass,
-        _binary_sensor_schedule("House", "binary_sensor.house_mode"),
+        _mirror_schedule("House", "binary_sensor.house_mode"),
         _combined("Out", ["binary_sensor.house"], invert=True),
     )
     since = hass.states.get("binary_sensor.house").last_changed
@@ -964,8 +964,8 @@ async def test_handed_over_marker_survives_outage_and_restart(
     combined = _combined("Either", ["binary_sensor.mirror_a", "binary_sensor.mirror_b"])
     await _setup(
         hass,
-        _binary_sensor_schedule("Mirror A", "binary_sensor.src_a"),
-        _binary_sensor_schedule("Mirror B", "binary_sensor.src_b"),
+        _mirror_schedule("Mirror A", "binary_sensor.src_a"),
+        _mirror_schedule("Mirror B", "binary_sensor.src_b"),
         combined,
     )
     marker = "2026-07-02T07:00:00+00:00"
@@ -1008,9 +1008,7 @@ async def test_startup_holds_state_saved_during_an_outage(
     freezer.move_to("2026-07-02 09:00:00+00:00")
     hass.states.async_set("binary_sensor.house_mode", "on")
     combined = _combined("Bedside", ["binary_sensor.house"])
-    await _setup(
-        hass, _binary_sensor_schedule("House", "binary_sensor.house_mode"), combined
-    )
+    await _setup(hass, _mirror_schedule("House", "binary_sensor.house_mode"), combined)
     marker = hass.states.get("binary_sensor.bedside").attributes["current_window_start"]
     hass.states.async_set("binary_sensor.house_mode", "unavailable")
     await settle(hass)
@@ -1042,7 +1040,7 @@ async def test_startup_holds_restored_state_until_inputs_report(
     # House's source hasn't loaded, so House is unavailable.
     await _setup(
         hass,
-        _binary_sensor_schedule("House", "binary_sensor.house_mode"),
+        _mirror_schedule("House", "binary_sensor.house_mode"),
         _combined("Bedside", ["binary_sensor.house"]),
     )
     assert hass.states.get("binary_sensor.house").state == "unavailable"
@@ -1097,7 +1095,7 @@ async def test_unload_drops_an_input_change_still_waiting_to_be_counted(
     await _setup(
         hass,
         _time_schedule("Morning", "06:00", "08:00"),
-        _binary_sensor_schedule("House", "binary_sensor.house_mode"),
+        _mirror_schedule("House", "binary_sensor.house_mode"),
         combined,
     )
     assert hass.states.get("binary_sensor.bedside").state == "on"
@@ -1345,7 +1343,7 @@ async def test_deleting_one_input_of_an_all_combined_schedule_widens_it(
     await hass.config.async_set_time_zone("UTC")
     freezer.move_to("2026-07-04 19:00:00+00:00")  # a Saturday
     hass.states.async_set("binary_sensor.workday_sensor", "off")
-    workday = _binary_sensor_schedule("Workday", "binary_sensor.workday_sensor")
+    workday = _mirror_schedule("Workday", "binary_sensor.workday_sensor")
     combined = _combined(
         "Work Evenings",
         ["binary_sensor.evening", "binary_sensor.workday"],
@@ -1571,7 +1569,7 @@ async def test_sun_input_past_its_fixed_end_adds_no_window(
         hass,
         _time_schedule("Bedside Morning", "06:30", "08:00"),
         _time_schedule("Bedside Evening", {"sun": "sunset"}, "23:00"),
-        _binary_sensor_schedule("Workday", "binary_sensor.workday"),
+        _mirror_schedule("Workday", "binary_sensor.workday"),
         _combined(
             "Bedside Schedule",
             ["binary_sensor.bedside_morning", "binary_sensor.bedside_evening"],
@@ -1782,7 +1780,7 @@ async def test_time_zone_change_inside_the_combined_window_keeps_its_marker(
     await settle(hass)
     entries = (
         _time_schedule("Day", "08:00", "22:00"),
-        _binary_sensor_schedule("Guests Here", "binary_sensor.guests"),
+        _mirror_schedule("Guests Here", "binary_sensor.guests"),
         _combined("Lit", ["binary_sensor.day", "binary_sensor.guests_here"]),
         _combined("Nested", ["binary_sensor.lit"], operator=SCHEDULE_OPERATOR_ALL),
     )
@@ -1839,7 +1837,7 @@ async def test_time_zone_change_while_an_input_is_out_keeps_the_marker(
     await _setup(
         hass,
         _time_schedule("Day", "08:00", "22:00"),
-        _binary_sensor_schedule("Guests Here", "binary_sensor.guests"),
+        _mirror_schedule("Guests Here", "binary_sensor.guests"),
         _combined(
             "Lit",
             ["binary_sensor.day", "binary_sensor.guests_here"],
@@ -1934,9 +1932,9 @@ async def test_follow_light_manual_off_stands_through_a_time_zone_change(
 async def test_combined_period_starts_when_a_binary_sensor_input_started(
     hass: HomeAssistant, freezer, source_state: str, invert: bool
 ) -> None:
-    """A binary sensor schedule set up two hours after its source changed dates its
+    """A mirror schedule set up two hours after its source changed dates its
     window from the source, while its own state is new. The combination, and one
-    nested on it, start with the window, not with the binary sensor schedule's state."""
+    nested on it, start with the window, not with the mirror schedule's state."""
     started = datetime(2026, 7, 2, 18, 0, tzinfo=dt_util.UTC)
     freezer.move_to(started)
     hass.states.async_set("binary_sensor.away", source_state)
@@ -1944,7 +1942,7 @@ async def test_combined_period_starts_when_a_binary_sensor_input_started(
     freezer.move_to(started + timedelta(hours=2))
     await _setup(
         hass,
-        _binary_sensor_schedule("Away Mode", "binary_sensor.away", invert=invert),
+        _mirror_schedule("Away Mode", "binary_sensor.away", invert=invert),
         _combined("Away Combined", ["binary_sensor.away_mode"]),
         _combined(
             "Away Nested",
@@ -2174,7 +2172,7 @@ async def test_source_window_that_ends_and_restarts_at_once_is_a_new_window(
     )
     hass.states.async_set("binary_sensor.src", source_on)
     entries = [
-        _binary_sensor_schedule(
+        _mirror_schedule(
             "Mirror", "binary_sensor.src", invert=layout == "inverted_binary_sensor"
         )
     ]
@@ -2221,16 +2219,16 @@ async def test_changes_arriving_together_that_leave_no_gap_keep_the_window(
 ) -> None:
     """Changes that reach the combination together and never have it known
     off keep its window: another input on throughout, one input handing over
-    to another, a source outage, and two binary sensor schedules of one sensor."""
+    to another, a source outage, and two mirror schedules of one sensor."""
     await hass.config.async_set_time_zone("UTC")
     freezer.move_to("2026-07-02 12:00:00+00:00")
     hass.states.async_set("binary_sensor.src", "on")
     hass.states.async_set("binary_sensor.spare", "off")
     await _setup(
         hass,
-        _binary_sensor_schedule("Mirror", "binary_sensor.src"),
-        _binary_sensor_schedule("Other", "binary_sensor.spare"),
-        _binary_sensor_schedule("Opposite", "binary_sensor.src", invert=True),
+        _mirror_schedule("Mirror", "binary_sensor.src"),
+        _mirror_schedule("Other", "binary_sensor.spare"),
+        _mirror_schedule("Opposite", "binary_sensor.src", invert=True),
         _time_schedule("Day", "06:00", "22:00"),
         _combined(
             "Out",
@@ -2314,7 +2312,7 @@ async def test_combined_schedule_back_from_an_unload_knows_the_window_started_me
     )
     inputs = ["binary_sensor.mirror"]
     entries = [
-        _binary_sensor_schedule("Mirror", "binary_sensor.src"),
+        _mirror_schedule("Mirror", "binary_sensor.src"),
         _time_schedule("Day", "06:00", "22:00"),
     ]
     if layout == "nested":
@@ -2371,8 +2369,8 @@ async def test_an_off_between_two_sources_survives_later_changes_of_one(
     out = _combined("Out", ["binary_sensor.a", "binary_sensor.b"])
     await _setup(
         hass,
-        _binary_sensor_schedule("A", "binary_sensor.src_a"),
-        _binary_sensor_schedule("B", "binary_sensor.src_b"),
+        _mirror_schedule("A", "binary_sensor.src_a"),
+        _mirror_schedule("B", "binary_sensor.src_b"),
         out,
     )
     before = hass.states.get("binary_sensor.out")
@@ -2428,7 +2426,7 @@ async def test_an_unloaded_combined_schedule_keeps_only_the_latest_states(
     freezer.move_to("2026-07-02 12:00:00+00:00")
     hass.states.async_set("binary_sensor.src", "on")
     out = _combined("Out", ["binary_sensor.mirror"])
-    await _setup(hass, _binary_sensor_schedule("Mirror", "binary_sensor.src"), out)
+    await _setup(hass, _mirror_schedule("Mirror", "binary_sensor.src"), out)
     assert await hass.config_entries.async_unload(out.entry_id)
     await settle(hass)
 

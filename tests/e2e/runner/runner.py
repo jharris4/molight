@@ -657,10 +657,10 @@ def create_virtual_schedule(
     invert: bool = False,
     source: str = RAW_SCHEDULE,
 ) -> str:
-    """Create a binary sensor schedule through its API flow."""
+    """Create a mirror schedule through its API flow."""
     result = start_create(client, "schedule")
     expect_step(result, "schedule")
-    result = client.continue_flow(result, {"schedule_definition": "binary_sensor"})
+    result = client.continue_flow(result, {"schedule_definition": "mirror"})
     expect_step(result, "schedule_source")
     result = client.continue_flow(
         result,
@@ -689,7 +689,7 @@ def wait_inverted_schedule(client: HomeAssistantClient, raw_state: str) -> None:
 
 
 def run_inverted_schedule_scenario(client: HomeAssistantClient) -> None:
-    """An inverted binary sensor schedule is on exactly when its source is off."""
+    """An inverted mirror schedule is on exactly when its source is off."""
     entry_id = create_virtual_schedule(
         client, "E2E Inverted Schedule", "e2e_inverted_schedule", invert=True
     )
@@ -706,7 +706,7 @@ def run_inverted_schedule_scenario(client: HomeAssistantClient) -> None:
     client.remove_entry(entry_id)
     wait_entity_absent(client, INVERTED_SCHEDULE)
     wait_entry_removed(client, entry_id, "Temporary inverted schedule")
-    checkpoint("inverted binary sensor schedule mirrors the opposite of its source")
+    checkpoint("inverted mirror schedule mirrors the opposite of its source")
 
 
 def create_virtual_occupancy(
@@ -8521,7 +8521,7 @@ def run_combined_schedule_scenarios(client: HomeAssistantClient) -> None:
         lambda state: (
             state["attributes"].get("resolved_schedules") == [COMBO_A, COMBO_B]
         ),
-        "expanded through the nested Any to its two binary sensor schedules",
+        "expanded through the nested Any to its two mirror schedules",
     )
 
     client.set_state(RAW_SCHEDULE, "on")

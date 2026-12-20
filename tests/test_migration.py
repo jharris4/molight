@@ -1,4 +1,5 @@
-"""Config entry migration: version 2 renamed settings keys, 2.2 lists the selects."""
+"""Config entry migration: version 2 renamed settings keys, 2.2 lists the selects,
+2.3 names the mirror schedule's definition."""
 
 from __future__ import annotations
 
@@ -29,9 +30,12 @@ from custom_components.molight.const import (
     CONF_OCCUPANCY_TIMEOUT,
     CONF_ON_BUTTONS_SINGLE,
     CONF_OUTSIDE_SCHEDULE_SETTINGS,
+    CONF_SCHEDULE_DEFINITION,
     CONF_SCHEDULE_MODE,
     CONF_SCHEDULE_SENSOR,
+    CONF_SCHEDULE_SOURCE,
     CONF_TARGET_LIGHTS,
+    CONF_TIME_WINDOWS,
     CONF_TURN_OFF_TIMEOUT,
     CONF_TURN_ON_SELECTION_ENTITIES,
     CONF_TURN_ON_SELECTION_OPTION,
@@ -44,9 +48,12 @@ from custom_components.molight.const import (
     ENTITY_TYPE_LIGHT,
     ENTITY_TYPE_OCCUPANCY,
     ENTITY_TYPE_REMOTE,
+    ENTITY_TYPE_SCHEDULE,
     ENTITY_TYPE_SCHEDULED_LIGHT,
     ILLUMINANCE_MODE_CONTROL,
     ILLUMINANCE_MODE_GATE_ONLY,
+    SCHEDULE_DEFINITION_MIRROR,
+    SCHEDULE_DEFINITION_TIME,
     SCHEDULE_MODE_GATE_TURN_OFF,
 )
 from tests.conftest import setup_entries
@@ -73,6 +80,7 @@ BASE = {
         CONF_TARGET_LIGHTS: ["light.hall_real"],
         CONF_ON_BUTTONS_SINGLE: ["event.pico_on"],
     },
+    ENTITY_TYPE_SCHEDULE: {CONF_NAME: "Guests"},
 }
 
 # entity type, version-1 key, version-2 key, a value
@@ -423,3 +431,58 @@ async def test_scheduled_light_is_renamed_in_both_settings_sets(
         assert "schedule_entity" not in saved
         assert saved[CONF_OUTSIDE_SCHEDULE_SETTINGS] == expected_outside
         assert saved[CONF_INSIDE_SCHEDULE_SETTINGS] == expected_inside
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("version", "minor_version"),
+    [(1, 1), (2, 1), (2, 2)],
+    ids=["version 1", "version 2.1", "version 2.2"],
+)
+async def test_mirror_schedule_definition_becomes_mirror(
+    hass: HomeAssistant, version: int, minor_version: int
+) -> None:
+    """The binary_sensor definition is saved as mirror, and the schedule follows its
+    source."""
+    hass.states.async_set("binary_sensor.guests_home", "on")
+    entry = _entry(
+        ENTITY_TYPE_SCHEDULE,
+        {
+            CONF_SCHEDULE_DEFINITION: "binary_sensor",
+            CONF_SCHEDULE_SOURCE: "binary_sensor.guests_home",
+        },
+        version=version,
+        minor_version=minor_version,
+    )
+    await setup_entries(hass, entry)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert (entry.version, entry.minor_version) == (
+        CONFIG_ENTRY_VERSION,
+        CONFIG_ENTRY_MINOR_VERSION,
+    )
+    for saved in (entry.data, entry.options):
+        assert saved[CONF_SCHEDULE_DEFINITION] == SCHEDULE_DEFINITION_MIRROR
+    assert hass.states.get("binary_sensor.guests").state == "on"
+
+
+@pytest.mark.asyncio
+async def test_version_2_2_time_schedule_keeps_its_settings(
+    hass: HomeAssistant,
+) -> None:
+    """Only the minor version moves for a schedule that is not a mirror."""
+    entry = _entry(
+        ENTITY_TYPE_SCHEDULE,
+        {
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_TIME,
+            CONF_TIME_WINDOWS: [{"start": {"time": "06:00"}, "end": {"time": "08:00"}}],
+        },
+        version=2,
+        minor_version=2,
+    )
+    before = dict(entry.data), dict(entry.options)
+    await setup_entries(hass, entry)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.minor_version == CONFIG_ENTRY_MINOR_VERSION
+    assert (dict(entry.data), dict(entry.options)) == before

@@ -7,8 +7,9 @@ ATTR_DURATION = "duration"
 
 # Config entry version; 2 renamed the settings keys after their field labels.
 CONFIG_ENTRY_VERSION = 2
-# Minor version; 2 made the turn-on selection entity a list under a plural key.
-CONFIG_ENTRY_MINOR_VERSION = 2
+# Minor version; 2 made the turn-on selection entity a list under a plural key, 3
+# renamed the mirror schedule's definition from binary_sensor to mirror.
+CONFIG_ENTRY_MINOR_VERSION = 3
 
 # Union of every platform below and the Settings Preset picker's, which only a light
 # that offers presets has; the fallback for an unrecognized entity type.
@@ -153,10 +154,10 @@ DEFAULT_ILLUMINANCE_HYSTERESIS = 0.0
 # therefore treated as time-window schedules when this key is absent.
 CONF_SCHEDULE_DEFINITION = "schedule_definition"
 SCHEDULE_DEFINITION_TIME = "time"
-SCHEDULE_DEFINITION_BINARY_SENSOR = "binary_sensor"
+SCHEDULE_DEFINITION_MIRROR = "mirror"
 SCHEDULE_DEFINITIONS = [
     SCHEDULE_DEFINITION_TIME,
-    SCHEDULE_DEFINITION_BINARY_SENSOR,
+    SCHEDULE_DEFINITION_MIRROR,
 ]
 CONF_SCHEDULE_SOURCE = "schedule_source"
 CONF_SCHEDULE_INVERT = "schedule_invert"

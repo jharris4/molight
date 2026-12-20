@@ -39,6 +39,7 @@ from .const import (
     CONF_OCCUPANCY_SENSOR,
     CONF_OCCUPANCY_SOURCE,
     CONF_OUTSIDE_SCHEDULE_SETTINGS,
+    CONF_SCHEDULE_DEFINITION,
     CONF_SCHEDULE_INPUTS,
     CONF_SCHEDULE_MODE,
     CONF_SCHEDULE_SENSOR,
@@ -69,6 +70,7 @@ from .const import (
     PLATFORMS,
     PLATFORMS_BY_ENTITY_TYPE,
     REMOTE_ACTION_FIELDS,
+    SCHEDULE_DEFINITION_MIRROR,
     SCHEDULE_MODE_GATE_TURN_OFF,
     SERVICE_EXTEND_TIMER,
     SIGNAL_PRESET_EDITED,
@@ -374,6 +376,8 @@ def _remap_settings(
 
 # The version 2 key of the one select entity that version 2.2 made a list.
 _TURN_ON_SELECTION_ENTITY = "turn_on_selection_entity"
+# The mirror schedule's definition before entry version 2.3.
+_BINARY_SENSOR_DEFINITION = "binary_sensor"
 # Entry version 2 renamed these settings keys after their field labels, in every
 # settings set and in data and options alike.
 _RENAMED_KEYS = {
@@ -413,11 +417,10 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entry.data[CONF_ENTITY_TYPE], {}
         )
         steps.append(lambda cfg: _rename_settings(cfg, keys))
-    if (entry.version, entry.minor_version) < (
-        CONFIG_ENTRY_VERSION,
-        CONFIG_ENTRY_MINOR_VERSION,
-    ):
+    if (entry.version, entry.minor_version) < (2, 2):
         steps.append(_list_turn_on_selection_entities)
+    if (entry.version, entry.minor_version) < (2, 3):
+        steps.append(_name_mirror_definition)
     data, options = entry.data, entry.options
     for step in steps:
         data = _in_each_settings_set(data, step)
@@ -449,6 +452,14 @@ def _list_turn_on_selection_entities(cfg: Mapping[str, Any]) -> dict[str, Any]:
     if entity_id := listed.pop(_TURN_ON_SELECTION_ENTITY, None):
         listed[CONF_TURN_ON_SELECTION_ENTITIES] = [entity_id]
     return listed
+
+
+def _name_mirror_definition(cfg: Mapping[str, Any]) -> dict[str, Any]:
+    """Return cfg with a mirror schedule's definition under its new value."""
+    named = dict(cfg)
+    if named.get(CONF_SCHEDULE_DEFINITION) == _BINARY_SENSOR_DEFINITION:
+        named[CONF_SCHEDULE_DEFINITION] = SCHEDULE_DEFINITION_MIRROR
+    return named
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

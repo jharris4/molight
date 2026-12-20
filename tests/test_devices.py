@@ -77,7 +77,7 @@ from custom_components.molight.const import (
     ENTITY_TYPE_SCHEDULE,
     ENTITY_TYPE_SCHEDULED_LIGHT,
     PLATFORMS_BY_ENTITY_TYPE,
-    SCHEDULE_DEFINITION_BINARY_SENSOR,
+    SCHEDULE_DEFINITION_MIRROR,
     SCHEDULE_MODE_GATE_TURN_OFF,
 )
 from tests.conftest import (
@@ -923,7 +923,7 @@ async def test_new_schedule_has_no_area(hass: HomeAssistant, yard: str) -> None:
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: "Workday",
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: "binary_sensor.workday",
         },
     )

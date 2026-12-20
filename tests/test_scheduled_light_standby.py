@@ -70,7 +70,7 @@ from custom_components.molight.const import (
     ENTITY_TYPE_SCHEDULE,
     ILLUMINANCE_MODE_CONTROL,
     ILLUMINANCE_MODE_GATE_ONLY,
-    SCHEDULE_DEFINITION_BINARY_SENSOR,
+    SCHEDULE_DEFINITION_MIRROR,
     SCHEDULE_END_ACTION_KEEP,
     SCHEDULE_END_ACTION_SWITCH,
     SCHEDULE_END_ACTION_TURN_OFF,
@@ -2289,7 +2289,7 @@ async def test_source_window_started_while_its_schedule_was_unloaded_is_a_bounda
     meanwhile: tuple[str, ...],
     suppressed: bool,
 ) -> None:
-    """A binary sensor schedule unloaded while its source goes off and on
+    """A mirror schedule unloaded while its source goes off and on
     comes back on in a new window, which brings standby back after a manual
     off. A source that only went unavailable, or did nothing, leaves the off."""
     freezer.move_to("2026-03-02 22:00:00-08:00")
@@ -2299,7 +2299,7 @@ async def test_source_window_started_while_its_schedule_was_unloaded_is_a_bounda
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: "Settings Schedule",
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: "binary_sensor.night_mode",
         },
     )

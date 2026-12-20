@@ -1519,7 +1519,7 @@
     "schedule_definition": {
       "options": {
         "time": "Time window: fixed times and/or sun events",
-        "binary_sensor": "Mirror: copy the state of a binary sensor or Schedule helper"
+        "mirror": "Mirror: copy the state of a binary sensor or Schedule helper"
       }
     },
     "schedule_operator": {

@@ -145,7 +145,7 @@ from custom_components.molight.const import (
     REMOTE_ACTION_FIELDS,
     REMOTE_ACTION_OFF,
     REMOTE_ACTION_ON,
-    SCHEDULE_DEFINITION_BINARY_SENSOR,
+    SCHEDULE_DEFINITION_MIRROR,
     SCHEDULE_DEFINITION_TIME,
     SCHEDULE_END_ACTION_KEEP,
     SCHEDULE_END_ACTION_SWITCH,
@@ -623,10 +623,10 @@ async def test_schedule_options_reject_a_window_that_never_opens(
 
 
 @pytest.mark.asyncio
-async def test_config_flow_binary_sensor_schedule_excludes_schedule_sources(
+async def test_config_flow_mirror_schedule_excludes_schedule_sources(
     hass: HomeAssistant, schedule_entry: MockConfigEntry
 ) -> None:
-    """A binary sensor schedule is reusable but cannot chain another schedule."""
+    """A mirror schedule is reusable but cannot chain another schedule."""
     hass.states.async_set("binary_sensor.house_mode", "off")
 
     result = await _start_create(hass)
@@ -635,7 +635,7 @@ async def test_config_flow_binary_sensor_schedule_excludes_schedule_sources(
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR},
+        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR},
     )
     assert result["step_id"] == "schedule_source"
     assert (
@@ -675,7 +675,7 @@ async def test_config_flow_binary_sensor_schedule_excludes_schedule_sources(
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert result["data"] == {
         CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
-        CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+        CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
         CONF_NAME: "House Mode Schedule",
         CONF_SCHEDULE_SOURCE: "binary_sensor.house_mode",
         CONF_SCHEDULE_INVERT: True,
@@ -683,7 +683,7 @@ async def test_config_flow_binary_sensor_schedule_excludes_schedule_sources(
 
 
 @pytest.mark.asyncio
-async def test_binary_sensor_schedule_entity_id_exists_change_preserves_second_step(
+async def test_mirror_schedule_entity_id_exists_change_preserves_second_step(
     hass: HomeAssistant,
 ) -> None:
     """Going back from the Entity ID already exists step restores the source
@@ -696,7 +696,7 @@ async def test_binary_sensor_schedule_entity_id_exists_change_preserves_second_s
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR},
+        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR},
     )
     source_input = {
         CONF_NAME: "Source Schedule",
@@ -743,7 +743,7 @@ async def test_schedule_options_can_change_definition(
     )
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR},
+        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR},
     )
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
@@ -755,23 +755,23 @@ async def test_schedule_options_can_change_definition(
     )
     assert result["type"] == FlowResultType.CREATE_ENTRY
     cfg = entry_settings(schedule_entry)
-    assert cfg[CONF_SCHEDULE_DEFINITION] == SCHEDULE_DEFINITION_BINARY_SENSOR
+    assert cfg[CONF_SCHEDULE_DEFINITION] == SCHEDULE_DEFINITION_MIRROR
     assert cfg[CONF_SCHEDULE_SOURCE] == "binary_sensor.house_mode"
     assert CONF_TIME_WINDOWS not in cfg
 
 
 @pytest.mark.asyncio
-async def test_binary_sensor_schedule_options_prefill_source_and_inversion(
+async def test_mirror_schedule_options_prefill_source_and_inversion(
     hass: HomeAssistant,
 ) -> None:
-    """Editing a binary sensor schedule restores its source-specific values."""
+    """Editing a mirror schedule restores its source-specific values."""
     hass.states.async_set("binary_sensor.house_mode", "off")
     entry = MockConfigEntry(
         domain=DOMAIN,
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: "House Mode",
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: "binary_sensor.house_mode",
             CONF_SCHEDULE_INVERT: True,
         },
@@ -781,7 +781,7 @@ async def test_binary_sensor_schedule_options_prefill_source_and_inversion(
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR},
+        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR},
     )
     assert result["step_id"] == "schedule_source"
     suggested = _suggested_values(result["data_schema"])
@@ -791,7 +791,7 @@ async def test_binary_sensor_schedule_options_prefill_source_and_inversion(
 
 
 @pytest.mark.asyncio
-async def test_binary_sensor_schedule_options_reject_schedule_source(
+async def test_mirror_schedule_options_reject_schedule_source(
     hass: HomeAssistant, schedule_entry: MockConfigEntry
 ) -> None:
     """Options reject a forced source that is another MoLight schedule."""
@@ -801,7 +801,7 @@ async def test_binary_sensor_schedule_options_reject_schedule_source(
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: "Source Schedule",
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: "binary_sensor.house_mode",
             CONF_SCHEDULE_INVERT: False,
         },
@@ -811,7 +811,7 @@ async def test_binary_sensor_schedule_options_reject_schedule_source(
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR},
+        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR},
     )
     assert (
         "binary_sensor.test_schedule"
@@ -850,7 +850,7 @@ async def test_schedule_options_can_change_source_definition_to_time(
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: "House Mode",
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: "binary_sensor.house_mode",
             CONF_SCHEDULE_INVERT: True,
         },
@@ -859,7 +859,7 @@ async def test_schedule_options_can_change_source_definition_to_time(
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["data_schema"]({})[CONF_SCHEDULE_DEFINITION] == (
-        SCHEDULE_DEFINITION_BINARY_SENSOR
+        SCHEDULE_DEFINITION_MIRROR
     )
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
@@ -7633,7 +7633,7 @@ async def test_discovery_skips_a_pick_wrapped_while_the_form_was_open(
 async def test_schedule_source_explicit_entity_id_conflict_errors(
     hass: HomeAssistant,
 ) -> None:
-    """A taken explicit entity ID re-renders the binary sensor schedule form with the
+    """A taken explicit entity ID re-renders the mirror schedule form with the
     error."""
     hass.states.async_set("binary_sensor.taken", "off")
     hass.states.async_set("binary_sensor.house_mode", "off")
@@ -7643,7 +7643,7 @@ async def test_schedule_source_explicit_entity_id_conflict_errors(
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR},
+        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR},
     )
 
     result = await hass.config_entries.flow.async_configure(
@@ -7929,7 +7929,7 @@ async def test_combined_schedule_options_reject_cycles(
 async def test_combined_schedule_is_a_schedule_everywhere(
     hass: HomeAssistant, schedule_entry: MockConfigEntry
 ) -> None:
-    """Lights can use a combined schedule; a binary sensor schedule can't mirror one."""
+    """Lights can use a combined schedule; a mirror schedule can't mirror one."""
     await setup_entries(hass, schedule_entry)
     mirror = await _start_create(hass)
     mirror = await hass.config_entries.flow.async_configure(
@@ -7937,7 +7937,7 @@ async def test_combined_schedule_is_a_schedule_everywhere(
     )
     mirror = await hass.config_entries.flow.async_configure(
         mirror["flow_id"],
-        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR},
+        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR},
     )
     combined = _combined_schedule_entry("Bedside", ["binary_sensor.test_schedule"])
     await setup_entries(hass, combined)
@@ -10231,7 +10231,7 @@ def _name_form_entry(form: str) -> MockConfigEntry:
         },
         "schedule_source": {
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: "binary_sensor.house_mode",
         },
         "combined_schedule": {

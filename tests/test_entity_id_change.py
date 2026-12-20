@@ -78,7 +78,7 @@ from custom_components.molight.const import (
     ENTITY_TYPE_SCHEDULE,
     ENTITY_TYPE_SCHEDULED_LIGHT,
     REMOTE_ACTION_FIELDS,
-    SCHEDULE_DEFINITION_BINARY_SENSOR,
+    SCHEDULE_DEFINITION_MIRROR,
     SCHEDULE_END_ACTION_TURN_OFF,
     SCHEDULE_MODE_FOLLOW,
     SCHEDULE_MODE_GATE_TURN_OFF,
@@ -214,7 +214,7 @@ _REFERENCING_SETTINGS = {
     "schedule": {
         CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
         CONF_NAME: "Refs Schedule",
-        CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+        CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
         CONF_SCHEDULE_SOURCE: "binary_sensor.workday",
     },
     "combined_schedule": {
@@ -615,7 +615,7 @@ async def test_follow_schedule_with_changed_entity_id_is_not_a_new_window(
         if definition == "time"
         else schedule_entry(
             **{
-                CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+                CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
                 CONF_SCHEDULE_SOURCE: "binary_sensor.workday",
             }
         )
@@ -668,7 +668,7 @@ async def test_gate_schedule_with_changed_entity_id_still_gates(
         hass,
         schedule_entry(
             **{
-                CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+                CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
                 CONF_SCHEDULE_SOURCE: "binary_sensor.workday",
             }
         ),
@@ -1025,7 +1025,7 @@ async def test_input_with_changed_entity_id_keeps_combined_schedules_on_the_same
         if definition == "time"
         else schedule_entry(
             **{
-                CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+                CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
                 CONF_SCHEDULE_SOURCE: "binary_sensor.workday",
             }
         )
@@ -1393,17 +1393,17 @@ async def test_scheduled_light_with_changed_entity_id_does_not_replay_an_applied
     light = make_scheduled_light_entry(
         schedule="binary_sensor.day", schedule_end_action=SCHEDULE_END_ACTION_TURN_OFF
     )
-    binary_sensor_schedule = schedule_entry(
+    mirror_schedule = schedule_entry(
         **{
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: "binary_sensor.workday",
         }
     )
-    await setup_entries(hass, binary_sensor_schedule, light)
+    await setup_entries(hass, mirror_schedule, light)
     await settle(hass)
     virtual = "light.scheduled_light"
     # Restart inside the schedule, so that is what the light restores.
-    await restart_entries(hass, binary_sensor_schedule, light)
+    await restart_entries(hass, mirror_schedule, light)
     await settle(hass)
     assert attrs(hass, virtual)["active_settings"] == "inside_schedule"
 
@@ -1532,7 +1532,7 @@ async def test_combined_sensor_with_changed_entity_id_keeps_its_history(
 async def test_schedule_with_changed_entity_id_keeps_its_window_marker(
     hass: HomeAssistant,
 ) -> None:
-    """A binary sensor schedule does not date its window from the entity ID change.
+    """A mirror schedule does not date its window from the entity ID change.
 
     A moved marker would be a new window to the lights that follow it.
     """
@@ -1556,7 +1556,7 @@ async def test_schedule_with_changed_entity_id_keeps_its_window_marker(
     await add_real(hass, workday)
     schedule = schedule_entry(
         **{
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: "binary_sensor.workday",
         }
     )

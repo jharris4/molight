@@ -36,7 +36,7 @@ from custom_components.molight.const import (
     DATA_SCHEDULE_WATCH,
     DOMAIN,
     ENTITY_TYPE_SCHEDULE,
-    SCHEDULE_DEFINITION_BINARY_SENSOR,
+    SCHEDULE_DEFINITION_MIRROR,
     SCHEDULE_MODE_FOLLOW,
     SCHEDULE_MODE_GATE_TURN_OFF,
     STATE_IDLE,
@@ -622,7 +622,7 @@ async def test_inverted_time_window_uses_effective_period(
 
 
 @pytest.mark.asyncio
-async def test_binary_sensor_schedule_mirrors_valid_states_and_holds_across_outage(
+async def test_mirror_schedule_mirrors_valid_states_and_holds_across_outage(
     hass: HomeAssistant,
 ) -> None:
     """A source outage is unavailable, not an effective off."""
@@ -632,7 +632,7 @@ async def test_binary_sensor_schedule_mirrors_valid_states_and_holds_across_outa
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: "House Mode",
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: "binary_sensor.house_mode",
         },
     )
@@ -668,7 +668,7 @@ async def test_binary_sensor_schedule_mirrors_valid_states_and_holds_across_outa
 
 
 @pytest.mark.asyncio
-async def test_inverted_binary_sensor_schedule(hass: HomeAssistant) -> None:
+async def test_inverted_mirror_schedule(hass: HomeAssistant) -> None:
     """Source inversion applies only to valid on/off values."""
     hass.states.async_set("binary_sensor.away", "off")
     entry = MockConfigEntry(
@@ -676,7 +676,7 @@ async def test_inverted_binary_sensor_schedule(hass: HomeAssistant) -> None:
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: "Home",
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: "binary_sensor.away",
             CONF_SCHEDULE_INVERT: True,
         },
@@ -702,14 +702,14 @@ def _house_mode_schedule() -> MockConfigEntry:
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: "House Mode Schedule",
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: "binary_sensor.house_mode",
         },
     )
 
 
 @pytest.mark.asyncio
-async def test_binary_sensor_schedule_restores_marker_from_a_save_without_extra_data(
+async def test_mirror_schedule_restores_marker_from_a_save_without_extra_data(
     hass: HomeAssistant,
 ) -> None:
     """A state saved by an earlier version has its marker in the attributes.
@@ -748,7 +748,7 @@ async def test_binary_sensor_schedule_restores_marker_from_a_save_without_extra_
 
 
 @pytest.mark.asyncio
-async def test_binary_sensor_schedule_with_a_new_source_drops_the_saved_marker(
+async def test_mirror_schedule_with_a_new_source_drops_the_saved_marker(
     hass: HomeAssistant, freezer
 ) -> None:
     """Choosing another source during an outage starts a new window on recovery."""
@@ -766,7 +766,7 @@ async def test_binary_sensor_schedule_with_a_new_source_drops_the_saved_marker(
         entry,
         options={
             CONF_NAME: "House Mode Schedule",
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: "binary_sensor.new_mode",
         },
     )
@@ -783,7 +783,7 @@ async def test_binary_sensor_schedule_with_a_new_source_drops_the_saved_marker(
 
 
 @pytest.mark.asyncio
-async def test_binary_sensor_schedule_saves_marker_while_unavailable(
+async def test_mirror_schedule_saves_marker_while_unavailable(
     hass: HomeAssistant, freezer
 ) -> None:
     """The saved state has no attributes during an outage; the extra data does."""
@@ -811,7 +811,7 @@ async def test_binary_sensor_schedule_saves_marker_while_unavailable(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("how", ["reload", "restart"])
 @pytest.mark.parametrize("back", ["on", "off"])
-async def test_binary_sensor_schedule_keeps_marker_through_outage_and_restart(
+async def test_mirror_schedule_keeps_marker_through_outage_and_restart(
     hass: HomeAssistant, freezer, how: str, back: str
 ) -> None:
     """A reload or restart during a source outage does not start a new window."""
@@ -844,7 +844,7 @@ async def test_binary_sensor_schedule_keeps_marker_through_outage_and_restart(
 
 
 @pytest.mark.asyncio
-async def test_binary_sensor_schedule_invert_edit_during_outage_starts_a_new_window(
+async def test_mirror_schedule_invert_edit_during_outage_starts_a_new_window(
     hass: HomeAssistant, freezer
 ) -> None:
     """A marker saved for the uninverted window is not reused by the inverted one."""
@@ -876,7 +876,7 @@ async def test_binary_sensor_schedule_invert_edit_during_outage_starts_a_new_win
 
 
 @pytest.mark.asyncio
-async def test_binary_sensor_schedule_saved_off_starts_a_window_after_the_outage(
+async def test_mirror_schedule_saved_off_starts_a_window_after_the_outage(
     hass: HomeAssistant, freezer
 ) -> None:
     """An outage that began outside the window leaves no marker to restore."""
@@ -936,7 +936,7 @@ async def test_follow_light_manual_off_survives_schedule_outage_and_restart(
 
 
 @pytest.mark.asyncio
-async def test_binary_sensor_schedule_restores_marker_when_source_is_on(
+async def test_mirror_schedule_restores_marker_when_source_is_on(
     hass: HomeAssistant,
 ) -> None:
     """An active source at startup keeps the restored effective-window marker."""
@@ -963,7 +963,7 @@ async def test_binary_sensor_schedule_restores_marker_when_source_is_on(
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: "House Mode Schedule",
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: source,
         },
     )
@@ -975,7 +975,7 @@ async def test_binary_sensor_schedule_restores_marker_when_source_is_on(
 
 
 @pytest.mark.asyncio
-async def test_binary_sensor_schedule_does_not_restore_marker_from_previous_source(
+async def test_mirror_schedule_does_not_restore_marker_from_previous_source(
     hass: HomeAssistant,
 ) -> None:
     """Changing the source starts a new effective window instead of reusing one."""
@@ -1004,7 +1004,7 @@ async def test_binary_sensor_schedule_does_not_restore_marker_from_previous_sour
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: "House Mode Schedule",
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: source,
         },
     )
@@ -1227,7 +1227,7 @@ async def test_window_pushed_past_the_next_midnight_is_found_by_a_fresh_evaluati
 
 
 @pytest.mark.asyncio
-async def test_binary_sensor_schedule_discards_unparsable_restored_marker(
+async def test_mirror_schedule_discards_unparsable_restored_marker(
     hass: HomeAssistant,
 ) -> None:
     """A stored window marker that no longer parses is dropped, not a crash.
@@ -1256,7 +1256,7 @@ async def test_binary_sensor_schedule_discards_unparsable_restored_marker(
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: "House Mode Schedule",
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: source,
         },
     )
@@ -2315,7 +2315,7 @@ async def test_window_that_never_opens_is_judged_again_when_the_home_moves(
 
 
 # ---------------------------------------------------------------------------
-# A binary sensor schedule unloaded while Home Assistant keeps running
+# A mirror schedule unloaded while Home Assistant keeps running
 # ---------------------------------------------------------------------------
 
 

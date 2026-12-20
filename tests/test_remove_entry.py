@@ -62,7 +62,7 @@ from custom_components.molight.const import (
     ENTITY_TYPE_REMOTE,
     ENTITY_TYPE_SCHEDULE,
     ENTITY_TYPE_SCHEDULED_LIGHT,
-    SCHEDULE_DEFINITION_BINARY_SENSOR,
+    SCHEDULE_DEFINITION_MIRROR,
     SCHEDULE_MODE_GATE_TURN_OFF,
 )
 from custom_components.molight.helpers import entry_settings
@@ -245,7 +245,7 @@ async def test_remove_entry_is_clean(hass: HomeAssistant, caplog, make_entry) ->
 
 @pytest.mark.asyncio
 @ENTITIES_FIRST
-async def test_remove_source_entry_clears_binary_sensor_schedule_reference(
+async def test_remove_source_entry_clears_mirror_schedule_reference(
     hass: HomeAssistant, entities_first: bool
 ) -> None:
     """Removing a MoLight source leaves its schedule safely unconfigured."""
@@ -255,7 +255,7 @@ async def test_remove_source_entry_clears_binary_sensor_schedule_reference(
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: "Source Schedule",
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: "binary_sensor.rm_occupancy",
         },
     )

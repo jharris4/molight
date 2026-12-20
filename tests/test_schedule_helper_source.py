@@ -31,7 +31,7 @@ from custom_components.molight.const import (
     CONF_SCHEDULE_SOURCE,
     DOMAIN,
     ENTITY_TYPE_SCHEDULE,
-    SCHEDULE_DEFINITION_BINARY_SENSOR,
+    SCHEDULE_DEFINITION_MIRROR,
     SCHEDULE_MODE_GATE_TURN_OFF,
 )
 from custom_components.molight.helpers import entry_settings
@@ -112,7 +112,7 @@ def _mirror(source: str = HELPER, *, invert: bool = False) -> MockConfigEntry:
         data={
             CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
             CONF_NAME: "Night Mirror",
-            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+            CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
             CONF_SCHEDULE_SOURCE: source,
             CONF_SCHEDULE_INVERT: invert,
         },
@@ -147,7 +147,7 @@ async def test_add_form_offers_and_saves_a_schedule_helper(
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR},
+        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR},
     )
     assert _selector_config(result, CONF_SCHEDULE_SOURCE)["domain"] == [
         "binary_sensor",
@@ -166,7 +166,7 @@ async def test_add_form_offers_and_saves_a_schedule_helper(
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert result["data"] == {
         CONF_ENTITY_TYPE: ENTITY_TYPE_SCHEDULE,
-        CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR,
+        CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR,
         CONF_NAME: "Night Mirror",
         CONF_SCHEDULE_SOURCE: HELPER,
         CONF_SCHEDULE_INVERT: False,
@@ -184,7 +184,7 @@ async def test_edit_form_offers_and_saves_a_schedule_helper(
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_BINARY_SENSOR},
+        {CONF_SCHEDULE_DEFINITION: SCHEDULE_DEFINITION_MIRROR},
     )
     assert _selector_config(result, CONF_SCHEDULE_SOURCE)["domain"] == [
         "binary_sensor",

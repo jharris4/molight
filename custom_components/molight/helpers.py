@@ -68,7 +68,7 @@ from .const import (
     OPTION_OWN_SETTINGS,
     RELOAD_GRACE,
     REMOTE_ACTION_FIELDS,
-    SCHEDULE_DEFINITION_BINARY_SENSOR,
+    SCHEDULE_DEFINITION_MIRROR,
     SIGNAL_EVENT,
 )
 
@@ -638,7 +638,7 @@ def sensor_input_ids(hass: HomeAssistant, entity_id: str) -> list[str]:
     for key in _SENSOR_INPUT_KEYS:
         if (
             key == CONF_SCHEDULE_SOURCE
-            and cfg.get(CONF_SCHEDULE_DEFINITION) != SCHEDULE_DEFINITION_BINARY_SENSOR
+            and cfg.get(CONF_SCHEDULE_DEFINITION) != SCHEDULE_DEFINITION_MIRROR
         ):
             continue  # left over from before a change to a time window
         value = cfg.get(key) or []

@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Going back to 2.2.0** leaves each entity without its area and any name you gave
   it, both now on its device, until 2.3.0 is installed again. Lights run their own
   settings there, a preset's **Configure** fails, and saving a light's form drops its
-  presets.
+  presets. A mirror schedule stays `off` there, or `on` if inverted.
 
 ### Added
 
