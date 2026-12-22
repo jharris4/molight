@@ -48,6 +48,9 @@ jobs:
           python-version: "3.14"
           cache: pip
       - run: pip install -r requirements_test.txt
+      # The test package leaves Home Assistant's own dependency pins loose.
+      - name: Hold Home Assistant's dependency pins
+        run: pip install -r requirements_test.txt -c "$(python -c 'import homeassistant, os; print(os.path.dirname(homeassistant.__file__))')/package_constraints.txt"
       - name: Report the Home Assistant version under test
         run: python -c "from importlib.metadata import version; print(version('homeassistant'))"
       - name: Check the e2e image is on the same Home Assistant
@@ -89,6 +92,8 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
       - run: pip install ${{ matrix.spec }}
+      - name: Hold Home Assistant's dependency pins
+        run: pip install ${{ matrix.spec }} -c "$(python -c 'import homeassistant, os; print(os.path.dirname(homeassistant.__file__))')/package_constraints.txt"
       - name: Report the Home Assistant version under test
         run: python -c "from importlib.metadata import version; print(version('homeassistant'))"
       - name: Check the floor leg still matches hacs.json
