@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-23
+
 ### Upgrade notes
 
 - **Going back to 2.2.0** leaves each entity without its area and any name you gave
@@ -479,7 +481,8 @@ Initial release.
   with startup-specific handling for lights, occupancy and illuminance.
 - HACS and hassfest validation, CI, and a brand icon.
 
-[Unreleased]: https://github.com/jharris4/molight/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/jharris4/molight/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/jharris4/molight/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/jharris4/molight/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/jharris4/molight/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/jharris4/molight/compare/v1.9.1...v2.0.0
